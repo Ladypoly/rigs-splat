@@ -1,0 +1,7 @@
+# The Unity simulator demo only needs numpy.
+numpy>=1.26
+scipy>=1.15
+pillow>=10
+opencv-python>=4.10
+scikit-image>=0.24
+OpenEXR>=3.3

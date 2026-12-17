@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RIGS · Progressive streaming study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e5f7fb;background:#061924;font:15px/1.48 "Segoe UI",sans-serif}main{max-width:1280px;margin:auto;padding:clamp(14px,3vw,44px)}
+header,.line,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+small,figcaption,output{color:#a7cad7;letter-spacing:.04em;font:12px Consolas,monospace}
+strong{color:#63e2c3}h1{font-size:clamp(25px,3.8vw,40px);letter-spacing:-.04em;margin:4px 0 15px}
+p{color:#afcbd8;margin:6px 0 14px}a{color:#bbeef5;text-underline-offset:4px}button,select{background:#0b2836;color:#d4edf5;font:inherit;border:1px solid #385764;border-radius:20px;padding:6px 12px;cursor:pointer}
+button[aria-pressed=true]{background:#62ddbf;color:#061924;border-color:#62ddbf}button:hover,select:hover{border-color:#62ddbf}
+#strip{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:12px 0 10px}figure{margin:0;min-width:0}figure div{overflow:hidden;background:black;aspect-ratio:1}
+figure img{width:100%;display:block;transform:scale(1.28)}.zoom img{transform:scale(2.4)}figcaption{padding:7px 2px}
+#reference{display:none}.light #reference{display:block}.light #strip{grid-template-columns:repeat(4,1fr)}
+.light img{transform:scale(3.75);transform-origin:47% 38%}
+.light #transport,.light #settings{display:none}
+#settings,.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+input{flex:1;min-width:72px;accent-color:#ffc562;cursor:pointer}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
+th,td{text-align:right;border-bottom:1px solid #234450;padding:8px 4px}th:first-child,td:first-child{text-align:left}th{font-size:12px;color:#a6c8d1}tr.active{background:#153946;color:#79e2cc}tr.active td:first-child{box-shadow:inset 3px 0 #62ddbf;padding-left:9px}
+section{margin-top:16px;border-top:1px solid #264352;padding-top:14px}.scroll{overflow:auto}#headline{color:#ffc562;font-size:16px}nav{justify-content:flex-start;font-size:14px}
+@media(max-width:680px){.light #strip{grid-template-columns:repeat(2,1fr)}th,td{font-size:11px}button,select{font-size:13px}#strip{gap:3px}figcaption{font-size:10px}}
+</style></head>
+<body><main id="main">
+<header><small>RIGS v2 &nbsp; / &nbsp; 3 CLIPS &nbsp; / &nbsp; 3,780 RENDERS</small><button id="light">Check lighting</button></header>
+<h1>Progressive geometry</h1>
+<div class="line"><div id="clips" class="controls"></div><div id="settings">
+<select id="view" aria-label="Held-out view"><option value="0">View 1</option><option value="1">View 2</option><option value="2">View 3</option></select>
+<select id="level" aria-label="Progressive detail"><option value="preview">Preview · ⅛</option><option value="quarter">Quarter · ¼</option><option value="half">Half · ½</option><option value="full" selected>Full detail</option></select>
+<button id="zoom">Zoom</button></div></div>
+<div id="strip">
+<figure><div><img id="original" alt="Cycles reference"></div><figcaption>Blender · Cycles</figcaption></figure>
+<figure><div><img id="old" alt="RIGS v1"></div><figcaption>V1 · Gracia</figcaption></figure>
+<figure><div><img id="new" alt="RIGS v2"></div><figcaption id="caption">V2 · Gracia</figcaption></figure>
+<figure id="reference"><div><img id="web" alt="RIGS v2 browser"></div><figcaption>V2 · WebGL</figcaption></figure>
+</div>
+<div class="line" id="transport"><button id="toggle">Play</button><input id="frame" aria-label="Frame" type="range" min="0" value="0"><output id="counter"></output></div>
+<p id="explain"></p>
+<section><div class="line"><strong id="headline"></strong><small id="first"></small></div>
+<div class="scroll"><table><thead><tr><th>Level</th><th>Splats</th><th>First pose</th><th>PSNR ↑</th><th>Motion error ↓</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p>First pose counts the header, selected geometry and first motion block. PSNR covers the subject region in dB. Motion error uses a 0–255 scale. Both scores use every frame and three held-out views. The browser image is a separate lighting check.</p>
+<nav><a id="open" target="_blank">Orbit in 3D</a><a id="download" download>Download v2</a><a id="metrics" target="_blank">Measurements</a><a href="Player.html" target="_blank">Open .rigs file</a></nav></section>
+</main><script>
+const data=__RESULTS__, $=id=>document.getElementById(id);
+const labels={v1:'v1',preview:'v2 · ⅛',quarter:'v2 · ¼',half:'v2 · ½',full:'v2 · full'};
+let name='Tree',light=true,playing=false,then=0;
+function fmt(n){return n.toLocaleString('en-US')}
+function images(){
+ const i=+$('frame').value, key=$('view').value+'_'+String(i).padStart(4,'0')+'.png';
+ const level=$('level').value;
+ for(const [id,k] of [['original','Blender'],['old','v1'],['new',level]])$(id).src=name+'/'+k+'/'+key;
+ $('counter').textContent=(i+1)+' / '+data[name].v1.frames;
+ $('caption').textContent=labels[level]+' · Gracia';
+}
+function stop(){playing=false;$('toggle').textContent='Play'}
+function update(){
+ stop();
+ const d=data[name],level=$('level').value;
+ for(const b of $('clips').children)b.setAttribute('aria-pressed',String(name===b.value));
+ $('main').classList.toggle('light',light);
+ $('light').textContent=light?'Show animation':'Check lighting';
+ $('frame').max=d.v1.frames-1;
+ $('explain').textContent=light?'The eye and forehead lose their bright glints in v1. The capture averages several viewpoints into one RGB color per splat. At this pose, 77 Blender pixels exceed 220/255 in display luma, versus zero in all three splat renders. The browser displays the stored colors without a lighting pass.':
+ name==='Tree'?'Tree creature · Source frames 253–324, 24 fps. Eight deforming meshes approximated by 156 rigid regions under studio lighting. Half detail smooths some noise and scores slightly higher than full detail.':
+ name==='Robot'?'Reap the Whirlwind · 148 frames at 25 fps. The same 102 tracks drive all four detail levels.':'Nautilus · 32 frames at 16 fps. With only two motion groups, most bytes go toward geometry.';
+ $('headline').textContent=fmt(d.v1.file_bytes)+' → '+fmt(d.full.file_bytes)+' B · '+(100*(1-d.full.file_bytes/d.v1.file_bytes)).toFixed(1)+'% smaller';
+ $('first').textContent=(100*(1-d.preview.first_pose_bytes/d.v1.first_pose_bytes)).toFixed(1)+'% fewer startup bytes at ⅛';
+ $('rows').replaceChildren();
+ for(const [k,title] of Object.entries(labels)){
+  const s=d[k],tr=document.createElement('tr');
+  if(k===level)tr.className='active';
+  for(const str of [title,fmt(s.splats),fmt(s.first_pose_bytes)+' B',s.roi_psnr_db.toFixed(4),s.temporal_mae_255.toFixed(4)]){
+    const c=document.createElement('td');c.textContent=str;tr.append(c);
+  }
+  $('rows').append(tr);
+ }
+ $('open').href=name+'.html';$('download').href=name+'.rigs';$('metrics').href=name+'/scores.json';
+ images();
+}
+for(const [id,title] of [['Tree','Tree creature'],['Robot','Robot'],['Nautilus','Nautilus']]){
+ const b=document.createElement('button');b.value=id;b.textContent=title;
+ b.onclick=()=>{name=id;light=false;$('frame').value=0;update()};$('clips').append(b);
+}
+$('light').onclick=()=>{light=!light;if(light){name='Tree';$('level').value='full';$('view').value=0;$('frame').value=0}update()};
+$('zoom').onclick=()=>{$('zoom').textContent=$('strip').classList.toggle('zoom')?'Fit':'Zoom'};
+$('frame').oninput=()=>{stop();images()};$('level').onchange=update;$('view').onchange=images;
+$('web').src='Tree/browser.png';
+$('toggle').onclick=()=>{playing=!playing;$('toggle').textContent=playing?'Pause':'Play'};
+function tick(t){
+ if(playing&&t-then>=1000/({Tree:24,Robot:25,Nautilus:16})[name]&&['original','old','new'].every(id=>$(id).complete)){
+   then=t;$('frame').value=(+$('frame').value+1)%data[name].v1.frames;images();
+ }
+ requestAnimationFrame(tick);
+}
+update();requestAnimationFrame(tick);
+</script></body></html>

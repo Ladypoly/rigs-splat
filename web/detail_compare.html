@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RIGS v4 · Adaptive detail</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e5f7fb;background:#061924;font:15px/1.5 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1180px;margin:auto;padding:clamp(16px,3vw,42px)}header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+small,figcaption,output{color:#abcbd7;font:12px/1.5 Consolas,monospace}h1{font-size:clamp(24px,4vw,40px);line-height:1.13;letter-spacing:-.04em;margin:19px 0 9px}h2{font-size:20px;margin:12px 0 6px}
+p{color:#afcbd8;margin:6px 0 16px}a{color:#bbeef5;text-underline-offset:4px}strong{color:#64e3c2}
+section{margin-top:22px;border-top:1px solid #264352;padding-top:10px}
+button,select{background:#0b2836;color:#e5f7fb;font:inherit;border:1px solid #456772;border-radius:20px;padding:5px 11px;cursor:pointer}
+button:hover,select:hover{border-color:#ffc562}input{flex:1;min-width:72px;cursor:pointer;accent-color:#ffc562}
+#strip{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0}figure{margin:0;min-width:0}figure div{overflow:hidden;background:black;aspect-ratio:1;cursor:crosshair}
+figure img{width:100%;display:block;transform:scale(var(--mag,3));transform-origin:var(--px,52%) var(--py,34%);pointer-events:none}figcaption{padding:7px 0}
+.track{display:flex;background:#102e3c;height:17px;border-radius:3px;overflow:hidden}.track i:first-child,.static{background:#7295b9}.track i:last-child,.motion{background:#64e3c2}
+.legend i{display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:2px}.legend{margin:10px 0;display:block}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:right;border-bottom:1px solid #234450;padding:8px 4px}th:first-child,td:first-child{text-align:left}th{font-size:12px;color:#a6c8d1}tbody tr:last-child{color:#79e2cc}nav{justify-content:flex-start;font-size:14px}
+@media(max-width:600px){th,td{font-size:11px}button,select{font-size:12px}figcaption{font-size:10px}#strip{gap:3px}.row{gap:6px}}
+#allocation{display:flex;height:13px;border-radius:4px;overflow:hidden}.track{background:#123846}.controls{display:flex;gap:8px;flex-wrap:wrap}
+#allocation i{background:#64e3c2}#allocation i+i{background:#7295b9}#allocation i+i+i{background:#e2af55}
+tbody tr:last-child{background:#10303b}.legend{line-height:2}.nowrap{overflow-x:auto}#diff{margin:8px 0}
+</style></head>
+<body><main>
+<header><small>RIGS v4 &nbsp; / &nbsp; TREE CREATURE + BRANCH</small><a href="protected-32.html" target="_blank">Orbit the new fit ↗</a></header>
+<h1>Adaptive detail at <strong>200,000 splats</strong></h1>
+<p id="summary"></p>
+<div class="row"><select id="baseline" aria-label="Comparison clip">
+<option value="v4">Original v4</option><option value="initial">Placement before fitting</option><option value="Adaptive">24-pass fit</option></select>
+<div class="controls"><select id="view" aria-label="Test camera"><option value="0">View 1</option><option value="1">View 2</option><option value="2">View 3</option></select>
+<select id="zoom" aria-label="Magnification"><option value="1">Whole view</option><option value="2">2× crop</option><option value="3" selected>3× crop</option><option value="5">5× crop</option></select></div></div>
+<div id="strip">
+<figure><div><img id="old" alt="RIGS comparison render"></div><figcaption><span id="label">v4 · Original</span></figcaption></figure>
+<figure><div><img id="new" alt="RIGS adaptive render"></div><figcaption>Adaptive · Final</figcaption></figure>
+<figure><div><img id="ref" alt="Blender reference"></div><figcaption>Blender · Cycles</figcaption></figure>
+</div>
+<div class="row"><button id="play">Play poses</button><input id="frame" aria-label="Test pose" type="range" min="0" max="11" value="6"><output id="pose"></output></div>
+<p id="diff"></p>
+
+<div class="nowrap"><table><thead><tr><th>Variant</th><th>Size</th><th>PSNR ↑</th><th>RGB error ↓</th><th>Detail ↑</th><th>Glints ↑</th><th>Spill ↓</th></tr></thead><tbody id="metrics"></tbody></table></div>
+<p>The 24-pass fit has the lowest average error. The final 32-pass fit gives bright highlights more weight and increases contrast within textured surfaces. Select either earlier fit above to compare it with the final version.</p>
+<section><h2>Where the splats went</h2>
+<div id="allocation"></div><small class="legend" id="legend"></small>
+<p>Surface contrast, curvature and camera coverage guide placement. Depth samples from at least two training views bring back moss and thin shoots. They move with the branch. Some fine stems still look dotted, and skin texture remains softer than Blender.</p>
+<h2>Mean RGB error by surface</h2>
+<table><thead><tr><th>Variant</th><th>Creature</th><th>Eyes</th><th>Bark</th><th>Growth</th></tr></thead><tbody id="parts"></tbody></table>
+<p>Lower is better. These regions use opaque Blender pixels. Eyes are a subset of the creature. Growth uses the unnumbered foreground, which includes the branch particles.</p></section>
+<section><h2>How to read the comparison</h2>
+<p>12 poses × 3 cameras · 576 × 576 · Blender Cycles at 512 samples. No comparison image entered the fit. The same test set guided the choice of final fit.</p>
+<p>PSNR and average absolute RGB error use the subject and a five-pixel rim. Detail is the cosine similarity of high-frequency luminance to Blender inside the silhouette. A perfect match scores 1. Glints measures the fraction of bright Blender pixels with a bright match within two pixels. Spill counts visible pixels beyond a three-pixel margin.</p>
+<nav><a href="protected-32.rigs" download>Final clip</a><a href="Adaptive.rigs" download>24-pass clip</a><a href="Player.html" target="_blank">Open .rigs</a><a href="study.json" target="_blank">Measurements</a></nav>
+</section>
+</main><script>
+const data=__RESULTS__, $=id=>document.getElementById(id), mb=n=>(n/1e6).toFixed(2)+' MB',final=data.candidate||'protected-32';
+const labels=data.labels||{v4:'Original v4',initial:'Placement',Adaptive:'24 passes',[final]:'32 passes'};
+const original=data.candidate&&!data.v5?'protected-32':'v4';
+$('summary').textContent=data.wins+' of 36 views improved in PSNR over '+labels[original]+' · '+(100*(1-data[final].roi_mae_255/data[original].roi_mae_255)).toFixed(1)+'% lower mean RGB error · '+mb(data[final].bytes);
+function addRow(id,values){
+ const row=document.createElement('tr');
+ for(const value of values){const el=document.createElement('td');el.textContent=value;row.append(el)}
+ $(id).append(row);
+}
+for(const [key,name] of Object.entries(labels)){
+ const s=data[key];
+ addRow('metrics',[name,mb(s.bytes),s.roi_psnr_db.toFixed(2)+' dB',s.roi_mae_255.toFixed(2),s.detail_cosine.toFixed(3),(100*s.recovered_bright/s.reference_bright).toFixed(1)+'%',s.outside_pixels]);
+ addRow('parts',[name,...['creature','eyes','bark','growth'].map(k=>s.parts[k].mae.toFixed(2))]);
+}
+const parts=data.allocation,groups=[parts.slice(1,9).reduce((a,b)=>a+b),parts[9],parts[10]];
+groups.forEach((n,i)=>{
+ const el=document.createElement('i');el.style.width=n/2000+'%';$('allocation').append(el);
+ const swatch=document.createElement('i');swatch.style.background=['#64e3c2','#7295b9','#e2af55'][i];
+ $('legend').append(swatch,document.createTextNode(n.toLocaleString('en-US')+' '+['creature','bark','moss and shoots'][i]+'    '));
+});
+let timer;
+function images(){
+ const d=data.views[3*(+$('frame').value)+Number($('view').value)],key='/'+d.frame+'_'+d.view+'.png',base=$('baseline').value;
+ $('old').src=base+key;$('new').src=final+key;$('ref').src='reference'+key;$('label').textContent=labels[base];
+ $('pose').textContent='Frame '+(253+d.frame)+' · '+(1+Number($('frame').value))+' / 12';
+ $('diff').textContent=labels[base]+' '+d[base].psnr.toFixed(2)+' dB · '+labels[final]+' '+d[final].psnr.toFixed(2)+' dB against Blender. Click to center all three crops.';
+}
+if(data.candidate){
+ const options=Object.entries(labels).filter(([key])=>key!==final).map(([k,v])=>new Option(v,k));
+ $('baseline').replaceChildren(...options);
+ $('baseline').value=original;
+ $('new').closest('figure').querySelector('figcaption').textContent=labels[final];
+ const link=document.querySelector('header a');
+ link.href=final+'.html';link.textContent='Orbit the experiment ↗';
+ if(data.v5){
+  document.title='RIGS v5 · Ellipse study';
+  document.querySelector('header small').textContent='RIGS v5  /  TREE CREATURE + BRANCH';
+  document.querySelector('h1').textContent='Learned shape and opacity';
+  link.textContent='Orbit v5 ↗';
+  document.querySelector('.nowrap + p').textContent='The 36-pass fit has the lowest average RGB error. The 8-pass fit recovers more glints. Compare all three checkpoints against the same Blender view by changing the left image.';
+  document.querySelector('#legend + p').textContent='Training moved 6,500 splats from low-impact regions to surfaces with higher image error. All 200,000 ellipses follow the moving triangles. Training adjusted their aspect ratio, angle and opacity along with color and reflections.';
+  const nav=document.querySelector('nav');
+  nav.replaceChildren();
+  for(const [url,name] of [['fit-36.rigs','V5 clip'],['../Detail/protected-32.html','Orbit v4 Adaptive'],['fit-8.html','Orbit pass 8'],['Player.html','Open a clip'],['study.json','Measurements']]){
+    const a=document.createElement('a');a.textContent=name;a.href=url;a.target='_blank';if(url.endsWith('.rigs'))a.download='';nav.append(a);
+  }
+ }else{
+ document.title='RIGS v4 · Material experiments';
+ document.querySelector('h1').textContent='Fitting the creature and branch separately';
+ document.querySelector('.nowrap + p').textContent='The center image uses the 32-pass fit on the creature and the 24-pass fit on the branch and moss. This modestly reduced error while retaining 53% of bright pixels. All variants share the same 200,000 splats and animation.';
+ const notes=document.createElement('p');
+ notes.textContent='Eyes only and Three materials use the 32-pass fit for material 2 or materials 2–4 respectively, with 24 passes elsewhere. Split color keeps the 32-pass reflections and eye colors, with 24-pass base color elsewhere. The 32-pass clip remains the default.';
+ document.querySelector('.nowrap + p').after(notes);
+ const nav=document.querySelector('nav');
+ nav.querySelector('a').textContent='Original 32-pass clip';
+ nav.querySelector('a:last-child').href='material-study.json';
+ const clip=document.createElement('a');clip.href=final+'.rigs';clip.download='';clip.textContent='Experimental clip';nav.prepend(clip);
+ }
+}
+$('baseline').onchange=images;
+function zoom(x,y){
+ for(const [k,v] of [['mag',$('zoom').value],['px',x+'%'],['py',y+'%']])$('strip').style.setProperty('--'+k,v);
+}
+function reset(){zoom(...[[52,34],[59,40],[50,44]][+$('view').value])}
+for(const el of document.querySelectorAll('figure div'))el.onclick=e=>{
+ const r=el.getBoundingClientRect(),z=+$('zoom').value;
+ const value=(k,j)=>parseFloat($('strip').style.getPropertyValue(k))*(1-1/z)+100*j/z;
+ const x=value('--px',(e.clientX-r.left)/r.width),y=value('--py',(e.clientY-r.top)/r.height);
+ if(z===1)$('zoom').value=3;
+ const half=50/Number($('zoom').value),clamp=a=>Math.min(100-half,Math.max(half,a));
+ zoom((clamp(x)-half)*100/(100-2*half),(clamp(y)-half)*100/(100-2*half));
+};
+function stop(){clearInterval(timer);timer=null;$('play').textContent='Play poses'}
+$('play').onclick=()=>{if(timer)return stop();
+ $('play').textContent='Pause';timer=setInterval(()=>{$('frame').value=(+$('frame').value+1)%12;images()},420);
+};
+$('frame').oninput=()=>{stop();images()};$('view').onchange=()=>{reset();images()};$('zoom').onchange=reset;
+reset();images();
+</script></body></html>

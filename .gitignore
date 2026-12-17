@@ -1,0 +1,86 @@
+# Local experiments, licensed payloads and rendered outputs
+.venv/
+.research/
+__pycache__/
+*.pyc
+node_modules/
+outputs/
+*.log
+*.raw
+*.bytes
+*.bytes.meta
+*.rigs
+*.ply
+*.psht
+*.sog
+*.mint
+*.blend*
+*.apk
+*.zip
+*.mp4
+*.pdb
+*.dll
+*.exe
+*.keystore
+*.jks
+*.pem
+*.pfx
+.env
+.env.*
+# Unity generates these from the project and package manifests
+[Rr]igsBench/
+RigsQuest/
+RigsClean/
+[Ll]ibrary/
+[Tt]emp/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+.vs/
+.idea/
+*.sln
+*.csproj
+RigsUnity/Assets/XR [0-9]*
+RigsUnity/Assets/XR/Settings [0-9]*
+# Optional private input adapters
+RigsUnity/Assets/RigsV6/Sample/Flexa/
+RigsUnity/Assets/RigsV6/Sample/Flexa.meta
+RigsUnity/Assets/RigsV6/Editor/HybridChecks.cs*
+# Local dashboards and device-specific launchers
+progress-data.js
+Progress.html
+Quest-*.ps1
+Residency-PC.ps1
+tests/format_player.ps1
+tests/tower.py
+gs_import/residency_reference.py
+HAUS-SPATIAL.md
+UNITY-STREAM.md
+web/*bundle.js
+web/player.js
+docs/*.png
+
+# Local SDK comparison scripts, generated dashboards and research notes
+requirements-local.txt
+mint*.py
+MINT*.md
+MINT-test.html
+gracia_preview.py
+compare.py
+comparison_page.py
+branch_encode.py
+tests/check.py
+tests/mint*
+tests/mma_playback.py
+tests/*_quality.py
+web/mint_compare.html
+web/comparison.html
+web/LICENSE-4dgs.txt
+web/NOTICE-4dgs.txt
+*.splat
+*.ksplat
+*.spz
+*.mov
+*.aab
+*.key

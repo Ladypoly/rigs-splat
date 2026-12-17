@@ -1,0 +1,4 @@
+# Unity serializes empty YAML fields with a space after the colon.
+*.asset whitespace=-blank-at-eol
+*.meta whitespace=-blank-at-eol
+*.unity whitespace=-blank-at-eol

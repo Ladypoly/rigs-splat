@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RIGS · Native Unity playback</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#081c24;color:#edf6f1;font:15px/1.5 "Segoe UI",sans-serif}main{max-width:1450px;margin:auto;padding:clamp(16px,3vw,44px)}
+header,nav,figcaption,.rail,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
+h1{font:600 clamp(28px,4vw,47px)/1.07 "Trebuchet MS",sans-serif;letter-spacing:-.05em;margin:8px 0 16px}
+small,output,span{font:12px/1.45 Consolas,monospace;color:#a9c7cd}small{color:#72dbbe;letter-spacing:.11em}
+a,button,select{background:#12313a;color:inherit;font:inherit;border:1px solid #335761;border-radius:22px;padding:7px 14px;text-decoration:none;cursor:pointer}
+a{background:#ffcb77;color:#081c24;border:none;font-weight:600}button:hover,select:hover{border-color:#72dbbe}
+nav{justify-content:flex-start;gap:8px;margin:12px 0 8px}input{accent-color:#ffcb77;min-width:80px;flex:1}
+button[aria-pressed=true]{color:#102f36;background:#7cdfbf}
+.rail{margin:12px 0 6px}section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+section.pair{grid-template-columns:repeat(2,minmax(0,1fr))}section.pair figure:last-child{display:none}
+figure{margin:0;min-width:0}figure div{border-radius:12px;overflow:hidden;background:black;cursor:zoom-in}
+img{display:block;width:100%;height:auto}figcaption{padding:9px 0;gap:3px}
+p,footer{color:#afcbd0;font-size:14px;margin:14px 0}strong{color:#ffcb77}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:9px 5px;text-align:right;border-bottom:1px solid #26434d}
+td:first-child,th:first-child{text-align:left}th{font-size:12px;color:#a9c7cd;font-weight:500}tr:nth-child(2){color:#72dbbe}
+[hidden]{display:none}
+@media(max-width:820px){button,select{font-size:13px;padding:6px 10px}body{font-size:13px}}
+@media(max-width:560px){section,section.pair{grid-template-columns:1fr}td,th{font-size:12px;padding:7px 2px}}
+</style></head>
+<body><main>
+<header><div><small>RIGS V6 &nbsp; / &nbsp; UNITY 6.3 &nbsp; / &nbsp; PC</small><h1>Tree creature &amp; branch</h1></div><a href="../RIGS-Unity-Windows.zip" download>Windows demo ↓</a></header>
+<nav id="tabs"><button>Single-pass stereo</button><button>Compare with Blender</button><button>Windows player</button></nav>
+<nav id="stereo"><select id="api" aria-label="Graphics API"><option>Vulkan</option><option>Direct3D11</option></select><span>49,990 shared splats · 1 indirect draw · 2 views</span></nav>
+<div id="compare" hidden>
+<nav><select id="lens" aria-label="Lens"><option value="1">1× · Wide</option><option value="2" selected>2× · Medium</option><option value="4">4× · Close</option></select>
+<select id="view" aria-label="Angle"><option value="0">19° front</option><option value="1">−69° high</option><option value="2">137° low</option></select>
+<select id="mode" aria-label="Preset"><option value="mobile">Mobile · 50k</option><option value="quality">Quality · 200k</option></select></nav>
+<div class="rail"><button id="play">Play poses</button><input id="frame" aria-label="Pose" type="range" min="0" max="11" value="5"><output id="pose"></output></div></div>
+<section class="pair">
+<figure><figcaption></figcaption><div><img alt="Unity view"></div></figure>
+<figure><figcaption></figcaption><div><img alt="Second view"></div></figure>
+<figure><figcaption></figcaption><div><img alt="Blender reference"></div></figure>
+</section>
+<p id="info"></p>
+<small>UNITY PSNR AGAINST BLENDER &nbsp; / &nbsp; 36 VIEWS PER LENS</small>
+<table><thead><tr><th>PC rendering preset</th><th>Wide</th><th>2×</th><th>4×</th></tr></thead><tbody></tbody></table>
+<footer>RTX 4090 · Simulated stereo cameras · Quest 2 and newer are targets. Headset performance is unmeasured.</footer>
+</main><script>
+const data=__RESULTS__,el=id=>document.getElementById(id),images=[...document.images],buttons=[...el('tabs').children];
+let tab=0,timer;
+function show(i,label,src){
+ images[i].src=src;images[i].alt=label;images[i].closest('figure').firstElementChild.textContent=label;
+}
+function update(){
+ buttons.forEach((b,j)=>b.setAttribute('aria-pressed',j===tab));
+ el('compare').hidden=tab!==1;el('stereo').hidden=tab!==0;
+ document.querySelector('section').classList.toggle('pair',tab!==1);
+ if(tab===0){
+   const api=el('api').value;
+   show(0,'Left eye',api+'-pair-0.png');show(1,'Right eye',api+'-pair-1.png');
+   el('info').innerHTML='Both eyes use one GPU selection and depth sort. The largest RGB difference from independent eye draws was <strong>'+data.stereo[api].maxError+' / 255</strong>. Click an image to inspect it.';
+ }else if(tab===1){
+   const z=+el('lens').value,m=el('mode').value,k={1:'wide',2:'mid',4:'close'}[z];
+   const r=data.views.filter(v=>v.zoom===z)[3*(+el('frame').value)+(+el('view').value)];
+   const file=r.pose+'_'+r.camera+'.png';
+   el('pose').textContent='Frame '+(253+r.pose);
+   show(0,'Unity · '+r[m].toFixed(2)+' dB',m+'/'+z+'_'+file);
+   show(1,'WebGL v6','../V6/'+k+'/'+(m==='mobile'?'mobile':'v6')+'/'+file);
+   show(2,'Blender · Cycles','../V6/'+k+'/reference/'+file);
+   el('info').innerHTML='At this lens setting, Unity differs from WebGL by <strong>'+data[k][m].webMAE.toFixed(2)+' / 255</strong> on average across the subject. Higher PSNR means a closer match to Blender.';
+ }else{
+   show(0,'Mobile · 50k','capture-50000.png');show(1,'Quality · 200k','capture-200000.png');
+   el('info').textContent='The packaged player rendered all 72 poses in both runs. Drag to orbit, scroll to zoom, press Space to pause and use 1–4 to change budget.';
+ }
+}
+document.querySelector('tbody').innerHTML=['mobile','quality'].map((m,i)=>'<tr><td>'+['Mobile · 50k','Quality · 200k'][i]+'</td>'+['wide','mid','close'].map(k=>'<td>'+data[k][m].blenderPSNR.toFixed(2)+' dB</td>').join('')+'</tr>').join('');
+buttons.forEach((b,i)=>b.onclick=()=>{if(timer)el('play').click();tab=i;update()});
+for(const id of ['api','lens','view','mode','frame'])el(id).oninput=update;
+el('play').onclick=()=>{
+ if(timer){clearInterval(timer);timer=null}else timer=setInterval(()=>{el('frame').value=(+el('frame').value+1)%12;update()},480);
+ el('play').textContent=timer?'Pause':'Play poses';
+};
+for(const img of images){
+ img.onclick=()=>{const z=img.style.transform?'':'scale(2)';for(const other of images)other.style.transform=z};
+ img.parentElement.onpointermove=e=>{
+   const r=img.parentElement.getBoundingClientRect();
+   for(const other of images)other.style.transformOrigin=(e.clientX-r.left)/r.width*100+'% '+(e.clientY-r.top)/r.height*100+'%';
+ };
+}
+update();
+</script></body></html>

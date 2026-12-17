@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RIGS v6 · Tree creature</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#081c24;color:#edf6f1;font:15px/1.5 "Segoe UI",sans-serif}main{max-width:1600px;margin:auto;padding:clamp(16px,3vw,44px)}
+header,.controls,footer,figcaption,.rail{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+header{margin-bottom:20px}h1{font:600 clamp(28px,4vw,47px)/1.07 "Trebuchet MS",sans-serif;letter-spacing:-.05em;margin:8px 0}
+small,output,span{font:12px/1.45 Consolas,monospace;color:#a9c7cd}small{color:#72dbbe;letter-spacing:.11em}
+a,button,select{background:#12313a;color:inherit;font:inherit;border:1px solid #335761;border-radius:22px;padding:7px 14px;text-decoration:none;cursor:pointer}
+a{background:#ffcb77;color:#081c24;border:none;font-weight:600}button:hover,select:hover{border-color:#72dbbe}
+.controls{justify-content:flex-start;gap:8px}#zoom{margin-left:auto}input{accent-color:#ffcb77;min-width:80px;flex:1}
+.rail{margin:14px 0 6px}section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+figure{margin:0;min-width:0}figure div{border-radius:12px;overflow:hidden;background:black;cursor:zoom-in}
+img{display:block;width:100%;aspect-ratio:1;object-fit:contain}figcaption{padding:9px 0;gap:3px}
+#title{color:#72dbbe}p,footer{color:#afcbd0;font-size:14px;margin:12px 0}strong{color:#ffcb77}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:9px 5px;text-align:right;border-bottom:1px solid #26434d}
+td:first-child,th:first-child{text-align:left}th{font-size:12px;color:#a9c7cd;font-weight:500}tr:nth-child(2){color:#72dbbe}
+@media(max-width:820px){#zoom{margin:0}button,select{font-size:13px;padding:6px 10px}body{font-size:13px}}
+@media(max-width:560px){section{grid-template-columns:1fr}td,th{font-size:12px;padding:7px 2px}td:nth-child(5),th:nth-child(5){display:none}}
+</style></head>
+<body><main>
+<header><div><small>RIGS 06 &nbsp; / &nbsp; HIERARCHICAL SPLATS</small><h1>Tree creature &amp; branch</h1>
+<span>384,500 source splats · 72 poses · 24 fps</span></div><a href="Perch-v6.html" target="_blank">Orbit the scene ↗</a></header>
+<div class="controls">
+<select id="lens" aria-label="Focal length"><option value="wide">1× · Wide</option><option value="mid" selected>2× · Medium</option><option value="close">4× · Close</option></select>
+<select id="view" aria-label="View"><option value="0">19° front</option><option value="1">−69° high</option><option value="2">137° low</option></select>
+<select id="mode" aria-label="V6 preset"><option value="v6">V6 · Quality 200k</option><option value="mobile">V6 · Mobile 50k</option></select>
+<button id="zoom">Inspect 2×</button></div>
+<div class="rail"><button id="play">Play poses</button><input id="frame" aria-label="Pose" type="range" min="0" max="11" value="5"><output id="pose"></output></div>
+<section>
+<figure><figcaption>RIGS v5 <span id="base"></span></figcaption><div><img alt="V5 reconstruction"></div></figure>
+<figure><figcaption><b id="title">RIGS v6</b> <span id="new"></span></figcaption><div><img alt="V6 reconstruction"></div></figure>
+<figure><figcaption>Blender <span>Cycles · 512 spp</span></figcaption><div><img alt="Blender reference"></div></figure>
+</section>
+<p id="info"></p>
+<small id="sample"></small>
+<table><thead><tr><th>Version</th><th>PSNR ↑</th><th>RGB error ↓</th><th>Detail ↑</th><th>Peak draw</th><th>File</th></tr></thead><tbody></tbody></table>
+<p>Higher PSNR means closer agreement with Blender. RGB error uses the 0–255 scale. Detail measures the similarity of fine luminance patterns inside the subject. Both v6 presets use the same file.</p>
+<footer>PC WebGL measurements · Quest 2 is the target device · Headset speed remains unverified</footer>
+</main><script>
+const data=__RESULTS__,el=id=>document.getElementById(id),images=[...document.images];
+let zoom=false,timer;
+function update(){
+ const key=el('lens').value,d=data[key],m=el('mode').value,i=+el('frame').value*3+(+el('view').value);
+ const v=d.views[i],stat=d[m].draws[i],name=v.frame+'_'+v.view+'.png';
+ const db=k=>v[k].psnr.toFixed(2)+' dB';
+ el('base').textContent=db('v5');el('new').textContent=db(m);
+ el('title').textContent=m==='v6'?'RIGS v6':'V6 mobile';
+ el('pose').textContent='Frame '+(v.frame+253);
+ ['v5',m,'reference'].forEach((k,j)=>images[j].src=key+'/'+k+'/'+name);
+ el('info').innerHTML='<strong>'+stat.actual.toLocaleString('en-US')+' splats drawn</strong> · '+stat.clusters+' visible clusters · '+stat.refined+' at full leaf detail';
+ el('sample').textContent='36 MATCHED VIEWS   /   '+el('lens').selectedOptions[0].textContent.toUpperCase();
+ document.querySelector('tbody').innerHTML=['v5','v6','mobile'].map((k,j)=>{
+   const a=d[k];return '<tr><td>'+['V5 · 200k','V6 · 200k','V6 · 50k'][j]+'</td><td>'+a.roi_psnr_db.toFixed(2)+' dB</td><td>'+a.roi_mae_255.toFixed(2)+'</td><td>'+a.detail_cosine.toFixed(3)+'</td><td>'+a.peak.toLocaleString('en-US')+'</td><td>'+(a.bytes/1e6).toFixed(2)+' MB</td></tr>';
+ }).join('');
+}
+for(const id of ['lens','mode','view','frame'])el(id).oninput=update;
+el('play').onclick=()=>{
+ if(timer){clearInterval(timer);timer=null}else timer=setInterval(()=>{el('frame').value=(+el('frame').value+1)%12;update()},460);
+ el('play').textContent=timer?'Pause':'Play poses';
+};
+el('zoom').onclick=()=>{
+ zoom=!zoom;el('zoom').textContent=zoom?'Fit images':'Inspect 2×';
+ for(const img of images){img.style.transform=zoom?'scale(2)':'';img.parentElement.style.cursor=zoom?'zoom-out':'zoom-in'}
+};
+for(const img of images){
+ img.onclick=()=>el('zoom').click();
+ img.parentElement.onpointermove=e=>{
+   const r=img.parentElement.getBoundingClientRect();
+   for(const other of images)other.style.transformOrigin=(e.clientX-r.left)/r.width*100+'% '+(e.clientY-r.top)/r.height*100+'%';
+ };
+}
+update();
+</script></body></html>

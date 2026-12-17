@@ -1,0 +1,9 @@
+{
+  "name": "splat-capture-viewer",
+  "private": true,
+  "devDependencies": { "esbuild": "0.28.2" },
+  "scripts": {
+    "build": "npm run build:rigs",
+    "build:rigs": "esbuild web/rigs-player.js --bundle --minify --outfile=web/rigs-bundle.js"
+  }
+}

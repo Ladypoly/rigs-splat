@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Splat capture • Studio</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box} body{height:100dvh;margin:0;color:#e5f7fb;background:radial-gradient(ellipse at 48% 42%,#146476,#062334 76%);font:15px "Segoe UI",sans-serif;overflow:hidden}
+canvas{position:absolute;width:100%;height:100%;inset:0;cursor:grab;touch-action:none}canvas:active{cursor:grabbing}
+header,footer{position:absolute;left:5vw;right:5vw;display:flex;align-items:center;gap:22px}header{top:5vh;justify-content:space-between;pointer-events:none}
+h1{font:600 clamp(26px,4vw,48px)/1.2 "Trebuchet MS",sans-serif;letter-spacing:-.05em;margin:4px 0}
+small,output,.stat{font:13px Consolas,monospace;letter-spacing:.03em}small{color:#a1d5df;letter-spacing:.15em;font-size:12px}
+footer{bottom:5vh}input{flex:1;min-width:50px;cursor:pointer;accent-color:#ffc562}
+button,select{background:transparent;border:1px solid #a1d5df66;color:inherit;font:inherit;border-radius:22px;cursor:pointer;padding:9px 16px}
+select{background:#062334}button:hover,select:hover{border-color:#ffc562}
+#toggle{background:#ffc562;border:none;color:#062334;width:46px;height:46px;font-weight:bold;font-size:18px;padding:0}
+#note{position:absolute;bottom:15vh;text-align:center;width:100%;color:#a1d5df;pointer-events:none}
+aside{display:flex;align-items:center;gap:15px;pointer-events:auto}
+#dial{position:absolute;right:5vw;top:44%;border:1px solid #a1d5df55;border-radius:50%;width:84px;height:84px;display:grid;place-items:center;pointer-events:none}
+#needle{position:absolute;inset:5px;border-top:3px solid #ffc562;border-radius:50%}
+#angle{font:13px Consolas,monospace}
+@media(max-width:720px){header{align-items:flex-start}aside{flex-direction:column;align-items:flex-end;gap:6px}#dial,#stat{display:none}footer{gap:9px}button,select{font-size:13px;padding:7px 11px}output{font-size:12px}#note{bottom:18vh;font-size:13px}}
+#reflection[aria-pressed=true]{color:#061924;background:#68e0c3;border-color:#68e0c3}
+@media(max-width:1060px){header:has(#reflection){align-items:flex-start}header:has(#reflection) aside{flex-wrap:wrap;justify-content:flex-end;max-width:320px;gap:6px}header:has(#reflection) button,header:has(#reflection) select{font-size:13px;padding:7px 10px}}
+header:has(#budget){align-items:flex-start}
+aside:has(#budget){flex-wrap:wrap;justify-content:flex-end;max-width:min(54vw,540px);gap:7px}
+aside:has(#budget) :is(select,button){font-size:13px;padding:7px 10px}
+@media(max-width:720px){aside:has(#budget){flex-direction:row;max-width:48vw}aside:has(#budget) :is(select,button){max-width:100%}}
+</style></head>
+<body>
+<canvas aria-label="Animated 3D Gaussian splats. Drag to orbit and scroll to zoom."></canvas>
+<header><div><small id="source">4DGS</small><h1 id="name">Splat capture</h1><span class="stat" id="stat"></span></div>
+<aside><select id="views" aria-label="Choose camera"><option>Free orbit</option></select><button id="reset">Reset view</button></aside></header>
+<div id="dial"><div id="needle"></div><span id="angle"></span></div>
+<div id="note">Reading the first frame…</div>
+<footer><button id="toggle" aria-label="Pause">Ⅱ</button><input id="seek" type="range" min="0" value="0" aria-label="Frame"><output id="clock"></output></footer>
+<script id="data" type="application/json">null</script>
+<script src="bundle.js"></script>
+</body></html>

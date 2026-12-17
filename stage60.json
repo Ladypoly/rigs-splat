@@ -1,0 +1,14 @@
+{
+  "name": "Stage60",
+  "target": [0,0,1.05],
+  "radius": 3.4,
+  "bounds_radius": 1.26,
+  "width": 1280, "height": 1280,
+  "horizontal_fov": 48,
+  "rings": [
+    {"count": 16, "elevation": -14, "offset": 0},
+    {"count": 20, "elevation": 6, "offset": 9},
+    {"count": 16, "elevation": 29, "offset": 11.25},
+    {"count": 8, "elevation": 58, "offset": 0}
+  ]
+}

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tree creature · RIGS v3 study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e5f7fb;background:#061924;font:15px/1.5 "Segoe UI",sans-serif}main{max-width:1360px;margin:auto;padding:clamp(16px,3vw,48px)}
+header,.line,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+small,figcaption,output{color:#a7cad7;letter-spacing:.04em;font:12px Consolas,monospace}
+strong{color:#63e2c3}h1{font-size:clamp(24px,3.8vw,40px);letter-spacing:-.04em;margin:4px 0 14px}
+p{color:#afcbd8;margin:6px 0 14px}a{color:#bbeef5;text-underline-offset:4px}button,select{background:#0b2836;color:#d4edf5;font:inherit;border:1px solid #385764;border-radius:20px;padding:6px 12px;cursor:pointer}
+button[aria-pressed=true]{background:#62ddbf;color:#061924;border-color:#62ddbf}button:hover,select:hover{border-color:#62ddbf}
+#strip{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:12px 0 10px}figure{margin:0;min-width:0}figure div{overflow:hidden;background:black;aspect-ratio:1;cursor:crosshair}
+figure img{width:100%;display:block;transform:scale(var(--mag,1));transform-origin:var(--px,52%) var(--py,34%);pointer-events:none}figcaption{padding:7px 2px}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+input{flex:1;min-width:72px;cursor:pointer;accent-color:#ffc562}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
+th,td{text-align:right;border-bottom:1px solid #234450;padding:8px 4px}th:first-child,td:first-child{text-align:left}th{font-size:12px;color:#a6c8d1}tr.active{background:#153946;color:#79e2cc}tr.active td:first-child{box-shadow:inset 3px 0 #62ddbf;padding-left:9px}
+section{margin-top:16px;border-top:1px solid #264352;padding-top:14px}.scroll{overflow:auto}#headline{color:#ffc562;font-size:16px}nav{justify-content:flex-start;font-size:14px}
+@media(max-width:680px){th,td{font-size:11px}button,select{font-size:13px}#strip{gap:3px}figcaption{font-size:10px}}
+</style></head>
+<body><main>
+<header><small>RIGS v3 &nbsp; / &nbsp; TREE CREATURE + BRANCH</small><a href="Perch-200k.html" target="_blank">Orbit in 3D ↗</a></header>
+<h1>Reflections at 200,000 splats</h1>
+<div class="line"><div class="controls"><button id="v2" aria-pressed="true">Compare v2</button><button id="fixed" aria-pressed="false">Isolate reflections</button></div>
+<div class="controls"><select id="view" aria-label="Held-out view"><option value="0">View 1</option><option value="1">View 2</option><option value="2">View 3</option></select>
+<select id="zoom" aria-label="Zoom"><option value="1">Whole view</option><option value="2">2× crop</option><option value="3" selected>3× crop</option><option value="5">5× crop</option></select></div></div>
+<div id="strip">
+<figure><div><img id="base" alt="Baseline shown at the selected pose"></div><figcaption id="caption">v2 · 213,205 splats</figcaption></figure>
+<figure><div><img id="lit" alt="New fit with reflections"></div><figcaption>v3 · Reflections on</figcaption></figure>
+<figure><div><img id="ref" alt="Held-out Blender render"></div><figcaption>Blender · 512 samples</figcaption></figure>
+</div>
+<div class="line"><button id="play">Play poses</button><input id="frame" aria-label="Sampled pose" type="range" min="0" max="11" value="11"><output id="counter"></output></div>
+<p id="explain"></p>
+<section><div class="line"><strong id="headline">36 held-out images · 12 poses × 3 cameras</strong><small>576 × 576 · SAME CAMERA AND POSE</small></div>
+<div class="scroll"><table><thead><tr><th>Version</th><th>PSNR ↑</th><th>RGB error ↓</th><th>Spill pixels ↓</th><th>Glint recall ↑</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p>PSNR and mean absolute RGB error use the subject and a five-pixel rim. Spill counts visible pixels beyond a three-pixel margin around Blender’s silhouette. Glint recall counts bright reference pixels with a bright match within two pixels. Fine particle moss is absent in v3, which also reduces spill.</p>
+<p>The new model binds each splat to the moving mesh and varies gloss with view direction. Its 24.73 MB file includes the animated surface and 30 fitted maps. The 1.66 MB v2 file uses rigid motion and fixed RGB.</p>
+<nav><a href="Perch-200k.rigs" download>Download the clip</a><a href="Player.html" target="_blank">Open a file</a><a href="metrics.json" target="_blank">Frame scores</a><a href="distances.json" target="_blank">Surface distances</a></nav>
+</section>
+</main><script>
+const data=__METRICS__, $=id=>document.getElementById(id);
+let comparison='v2',timer;
+function images(){
+ const d=data.views[3*Number($('frame').value)+Number($('view').value)],key='/'+d.frame+'_'+d.view+'.png';
+ $('base').src=comparison+key;$('lit').src='v3'+key;$('ref').src='reference'+key;
+ $('counter').textContent='Frame '+(253+d.frame)+' · '+(1+Number($('frame').value))+' / 12';
+}
+function zoom(x,y){
+ $('strip').style.setProperty('--mag',$('zoom').value);
+ $('strip').style.setProperty('--px',x+'%');
+ $('strip').style.setProperty('--py',y+'%');
+}
+function resetZoom(){
+ const [x,y]=[[52,34],[59,40],[50,44]][+$('view').value];
+ zoom(x,y);
+}
+function setMode(mode){
+ comparison=mode;
+ const fixed=mode==='fixed';
+ $('fixed').setAttribute('aria-pressed',String(fixed));$('v2').setAttribute('aria-pressed',String(!fixed));
+ $('caption').textContent=fixed?'v3 · Reflections off':'v2 · 213,205 splats';
+ $('explain').textContent=(fixed?'Both v3 renders use identical splats. The left uses each material’s mean gloss. The middle evaluates the reflected direction and viewing angle.':'Look for the eye glints, open mouth and fine silhouette. Select Isolate reflections to separate the lighting change from the motion and geometry changes.')+' Click any image to center the crop.';
+ images();
+}
+for(const [k,title] of [['v2','v2'],['fixed','v3 · Off'],['v3','v3 · On']]){
+ const s=data[k],tr=document.createElement('tr');
+ if(k==='v3')tr.className='active';
+ for(const value of [title,s.roi_psnr_db.toFixed(2)+' dB',s.roi_mae_255.toFixed(2),s.outside_pixels.toLocaleString('en-US'),(100*s.recovered_bright/s.reference_bright).toFixed(1)+'%']){
+  const cell=document.createElement('td');cell.textContent=value;tr.append(cell);
+ }
+ $('rows').append(tr);
+}
+function stop(){clearInterval(timer);timer=null;$('play').textContent='Play poses'}
+$('play').onclick=()=>{if(timer){stop();return}
+ $('play').textContent='Pause';timer=setInterval(()=>{$('frame').value=(+$('frame').value+1)%12;images()},340);
+};
+$('v2').onclick=()=>setMode('v2');$('fixed').onclick=()=>setMode('fixed');
+$('frame').oninput=()=>{stop();images()};$('view').onchange=()=>{resetZoom();images()};$('zoom').onchange=resetZoom;
+for(const el of document.querySelectorAll('figure div'))el.onclick=e=>{
+ const r=el.getBoundingClientRect(),z=+$('zoom').value;
+ const value=(k,j)=>Number.parseFloat($('strip').style.getPropertyValue(k))*(1-1/z)+100*j/z;
+ const x=value('--px',(e.clientX-r.left)/r.width),y=value('--py',(e.clientY-r.top)/r.height);
+ if(z===1)$('zoom').value=3;
+ const half=50/Number($('zoom').value),clamp=a=>Math.min(100-half,Math.max(half,a));
+ zoom((clamp(x)-half)*100/(100-2*half),(clamp(y)-half)*100/(100-2*half));
+};
+setMode('v2');resetZoom();
+</script></body></html>

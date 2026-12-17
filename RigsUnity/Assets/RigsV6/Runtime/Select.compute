@@ -1,0 +1,344 @@
+#pragma kernel MovieExpand
+#pragma kernel SpatialCut
+#pragma kernel StaticCut
+#pragma kernel StaticExpand
+#pragma kernel Clear
+#pragma kernel Classify
+#pragma kernel Budget
+#pragma kernel Offsets
+#pragma kernel Expand
+#pragma kernel Histogram
+#pragma kernel Prefix
+#pragma kernel Scatter
+#pragma target 5.0
+
+// Cost bins are in coverage order, then descending projected radius.
+// The last affordable bin is resolved by a stable prefix over cluster IDs.
+StructuredBuffer<uint4> _Clusters; // proxy costs, mobile start, leaf start and count
+StructuredBuffer<float4> _Bounds;
+RWStructuredBuffer<uint4> _Cut; // bin, tier, count, destination
+RWStructuredBuffer<uint> _Bins;
+RWBuffer<uint> _Args;
+uint _Groups, _Limit, _Copies, _Dense, _BlockCount, _Shift;
+float4 _Density; // left focal, right focal, minimum density, inverse model scale
+float4x4 _VP0,_VP1;
+float4 _Depth0,_Depth1,_Sort;
+float4 _Padding;
+
+uint cost(uint4 c,uint tier){
+    uint shift=(clamp(tier,1u,4u)-1u)*8u;
+    uint proxies=(c.x>>shift)&255u;
+    return tier==0u?0u:(tier==5u?c.w:proxies);
+}
+[numthreads(128,1,1)]
+void Clear(uint i:SV_GroupIndex){
+    _Bins[i]=0;_Bins[i+128]=0;
+    if(i<4)_Bins[i+256]=0;
+}
+bool outside(float4 p,float3 mid,float3 ext){
+    return dot(p.xyz,mid)+p.w+dot(abs(p.xyz),ext)<0;
+}
+bool visible(float4x4 vp,float3 mid,float3 ext){
+    float4 x=vp[0],y=vp[1],z=vp[3];
+    return !(outside(z,mid,ext)||outside(z*_Padding.x+x,mid,ext)||outside(z*_Padding.x-x,mid,ext)
+             ||outside(z*_Padding.y+y,mid,ext)||outside(z*_Padding.y-y,mid,ext));
+}
+[numthreads(64,1,1)]
+void Classify(uint i:SV_DispatchThreadID){
+    if(i>=_Groups)return;
+    float4 a=_Bounds[i*2],b=_Bounds[i*2+1];
+    float3 mid=(a.xyz+b.xyz)*0.5,ext=(b.xyz-a.xyz)*0.5;
+    if(!visible(_VP0,mid,ext)&&!visible(_VP1,mid,ext)){_Cut[i]=0;return;}
+    float4 p=float4(mid,1);
+    float density=max(_Density.x/max(dot(_Depth0,p),.01),_Density.y/max(dot(_Depth1,p),.01));
+    float size=max(a.w*density,1e-5);
+    uint bin=(uint)clamp(34-floor(10*log2(size)),0,63);
+    uint maxTier=(_Dense!=0 && density>=_Density.z && size>=1.28)?5:4;
+    _Cut[i]=uint4(bin,maxTier,0,0);
+    uint4 c=_Clusters[i];
+    InterlockedAdd(_Bins[256],cost(c,1));
+    [unroll]for(uint k=1;k<=4;k++)if(k<maxTier)
+        InterlockedAdd(_Bins[(k-1)*64+bin],cost(c,k+1)-cost(c,k));
+}
+[numthreads(1,1,1)]
+void Budget(){
+    uint used=_Bins[256],k=0;
+    [loop]while(k<256){
+        uint inc=_Bins[k];
+        if(used+inc>_Limit)break;
+        used+=inc;k++;
+    }
+    _Bins[257]=k;_Bins[258]=_Limit-used;
+}
+
+groupshared uint totals[128];
+uint scan(uint tid,uint n){
+    totals[tid]=n;
+    GroupMemoryBarrierWithGroupSync();
+    [unroll]for(uint step=1;step<128;step*=2){
+        uint v=tid>=step?totals[(tid-step)&127u]:0;
+        GroupMemoryBarrierWithGroupSync();
+        totals[tid]+=v;
+        GroupMemoryBarrierWithGroupSync();
+    }
+    uint result=totals[tid]-n;
+    GroupMemoryBarrierWithGroupSync();
+    return result;
+}
+[numthreads(128,1,1)]
+void Offsets(uint tid:SV_GroupIndex){
+    uint begin=tid*_Groups/128,end=(tid+1)*_Groups/128;
+    uint boundary=_Bins[257],left=_Bins[258],partial=0;
+    for(uint i=begin;i<end;i++){
+        uint4 row=_Cut[i],c=_Clusters[i];
+        uint level=min(row.y,1+boundary/64+(row.x<(boundary%64)?1:0));
+        uint n=cost(c,level),inc=0;
+        if(level>0 && level<row.y && (level-1)*64+row.x==boundary)inc=cost(c,level+1)-n;
+        _Cut[i]=uint4(inc,level,n,0);
+        partial+=inc;
+    }
+    uint p=scan(tid,partial),sum=0;
+    for(uint j=begin;j<end;j++){
+        uint4 row=_Cut[j];
+        p+=row.x;
+        if(row.x>0&&p<=left){row.y++;row.z+=row.x;}
+        row.x=row.y==5?1u:0u;
+        // Keep the ideal cut as page feedback, then recompute compact offsets
+        // using the resident proxy until the entire replacement is available.
+        if(row.y==5 && _Clusters[j].z==0xffffffffu){row.y=4;row.z=64;}
+        row.w=sum;sum+=row.z;_Cut[j]=row;
+    }
+    uint start=scan(tid,sum);
+    for(uint k=begin;k<end;k++){
+        uint4 row=_Cut[k];row.w+=start;_Cut[k]=row;
+    }
+    if(tid==127){
+        uint n=min(start+sum,_Limit);
+        _Bins[259]=n;
+        _Args[0]=6;_Args[1]=n*_Copies;_Args[2]=0;_Args[3]=0;
+    }
+}
+
+// Three uints for bindings, 18 colour bytes and four ellipse bytes. 36 B padded stride.
+StructuredBuffer<uint> _Records;
+StructuredBuffer<uint2> _Pose;
+float4 _Low,_Step,_Keys;
+struct Splat {float4 pos;float4 major;float4 minor;float4 color;};
+RWStructuredBuffer<Splat> _Rows;
+RWStructuredBuffer<uint2> _OutKeys;
+uint octet(uint offset,uint k){return (_Records[offset+k/4]>>(8*(k%4)))&255;}
+float3 rgb(uint offset,uint k){
+    uint i=11+3*k;
+    float3 a=float3(octet(offset,i),octet(offset,i+1),octet(offset,i+2))/255.;
+    return a*a;
+}
+float3 unit(float3 v){return v*rsqrt(max(dot(v,v),1e-24));}
+void vertex(uint id,out float3 p,out float3 n){
+    uint2 v=_Pose[id];
+    p=_Low.xyz+_Step.xyz*float3(v.x&65535,v.x>>16,v.y&65535);
+    float2 xy=float2((v.y>>16)&255,v.y>>24)/127.5-1.;
+    float z=1.-abs(xy.x)-abs(xy.y);
+    if(z<0)xy=(1.-abs(xy.yx))*float2(xy.x<0?-1:1,xy.y<0?-1:1);
+    n=unit(float3(xy,z));
+}
+[numthreads(64,1,1)]
+void Expand(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
+    uint g=group.x;
+    uint4 row=_Cut[g],c=_Clusters[g];
+    uint tier=row.y,first=tier==5?c.z:(tier==2?c.y:g*64);
+    for(uint i=lane;i<row.z;i+=64){
+        uint dst=row.w+i;
+        if(dst>=_Limit)continue;
+        uint d=(first+i)*9;
+        uint a=_Records[d],b=_Records[d+1];
+        float3 v0,v1,v2,n0,n1,n2;
+        vertex(a&65535,v0,n0);vertex(a>>16,v1,n1);vertex(b&65535,v2,n2);
+        float2 uv=float2((b>>16)&255,b>>24)/255.;
+        float w=1.-uv.x-uv.y;
+        float3 p=v0*uv.x+v1*uv.y+v2*w,n=unit(n0*uv.x+n1*uv.y+n2*w);
+        float3 edge=v1-v0;
+        float3 t=edge-n*dot(n,edge);
+        if(dot(t,t)<1e-14)t=cross(n,abs(n.z)<.95?float3(0,0,1):float3(1,0,0));
+        t=unit(t);
+        float sn,cs;sincos(octet(d,31)*(3.14159265/256.),sn,cs);
+        t=cs*t+sn*cross(n,t);
+        float area=0.5*length(cross(edge,v2-v0));
+        float r=_Keys.w*sqrt(area)*exp2(.5*(4.-min(tier,4u)))/octet(d,8);
+        Splat s;
+        s.pos=float4(p,r*.12);
+        s.major=float4(t*(r*octet(d,29)/128.),octet(d,9));
+        s.minor=float4(cross(n,t)*(r*octet(d,30)/128.),octet(d,10)/128.);
+        s.color=float4(lerp(rgb(d,(uint)_Keys.x),rgb(d,(uint)_Keys.y),_Keys.z),octet(d,32)/255.);
+        _Rows[dst]=s;
+        uint key=(uint)clamp(4096.-dot(_Sort,float4(p,1)),0.,8191.);
+        _OutKeys[dst]=uint2(key,dst);
+    }
+}
+
+// Stable 13-bit LSD radix sort (4 + 4 + 5). One bit per lane gives a deterministic in-block
+// rank without subgroups, including on mobile GPUs with different wave sizes.
+StructuredBuffer<uint2> _InKeys;
+RWStructuredBuffer<uint> _Hist;
+groupshared uint maskBits[128];
+groupshared uint digits[32];
+uint radix(){return _Shift==8?32u:16u;}
+[numthreads(128,1,1)]
+void Histogram(uint id:SV_DispatchThreadID,uint tid:SV_GroupIndex,uint3 g:SV_GroupID){
+    if(tid<radix())digits[tid]=0;
+    GroupMemoryBarrierWithGroupSync();
+    if(id<_Bins[259])InterlockedAdd(digits[(_InKeys[id].x>>_Shift)&(radix()-1)],1);
+    GroupMemoryBarrierWithGroupSync();
+    if(tid<radix())_Hist[tid*_BlockCount+g.x]=digits[tid];
+}
+[numthreads(128,1,1)]
+void Prefix(uint tid:SV_GroupIndex){
+    uint begin=tid*radix()*_BlockCount/128,end=(tid+1)*radix()*_BlockCount/128;
+    uint sum=0;
+    for(uint j=begin;j<end;j++)sum+=_Hist[j];
+    uint start=scan(tid,sum);
+    for(uint k=begin;k<end;k++){uint v=_Hist[k];_Hist[k]=start;start+=v;}
+}
+[numthreads(128,1,1)]
+void Scatter(uint id:SV_DispatchThreadID,uint tid:SV_GroupIndex,uint3 g:SV_GroupID){
+    maskBits[tid]=0;
+    GroupMemoryBarrierWithGroupSync();
+    uint2 key=0;
+    bool valid=id<_Bins[259];
+    if(valid)key=_InKeys[id];
+    uint d=(key.x>>_Shift)&(radix()-1),bit=1u<<(tid&31),word=tid>>5;
+    // Keep masks in four contiguous planes. Count preceding lanes with fixed
+    // offsets, including the fourth word for digits 16 through 31.
+    if(valid)InterlockedOr(maskBits[d+32*word],bit);
+    GroupMemoryBarrierWithGroupSync();
+    if(valid){
+        uint rank=countbits(maskBits[d+32*word]&(bit-1));
+        rank+=word>0?countbits(maskBits[d]):0;
+        rank+=word>1?countbits(maskBits[d+32]):0;
+        rank+=word>2?countbits(maskBits[d+64]):0;
+        uint dest=_Hist[d*_BlockCount+g.x]+rank;
+        if(dest<_Limit)_OutKeys[dest]=key;
+    }
+}
+
+
+// Static Gaussian tiers are independently fitted. The same compacted cut and
+// sort are shared by both eyes. A smaller override thins the tier uniformly.
+uint _Count,_Rest;
+float4 _Viewer;
+uint _Motion,_NoGpuCull,_Indexed;
+uint prefixCount(uint i){
+    if(_Limit>=_Count)return i;
+    if(i==_Count)return _Limit;
+    return (uint)floor((float)i*((float)_Limit/(float)_Count));
+}
+[numthreads(128,1,1)]
+void StaticCut(uint tid:SV_GroupIndex){
+    uint begin=tid*_Groups/128,end=(tid+1)*_Groups/128,sum=0;
+    for(uint i=begin;i<end;i++){
+        float3 a=_Bounds[i*2].xyz,b=_Bounds[i*2+1].xyz;
+        float3 mid=(a+b)*.5,ext=(b-a)*.5;
+        uint lo=i*64,hi=min(lo+64,_Count);
+        uint n=(visible(_VP0,mid,ext)||visible(_VP1,mid,ext))?prefixCount(hi)-prefixCount(lo):0;
+        _Cut[i]=uint4(0,n>0?1:0,n,sum);sum+=n;
+    }
+    uint start=scan(tid,sum);
+    for(uint j=begin;j<end;j++)_Cut[j].w+=start;
+    if(tid==127){
+        _Bins[259]=start+sum;
+        _Args[0]=6;_Args[1]=(start+sum)*_Copies;_Args[2]=0;_Args[3]=0;
+    }
+}
+float halfAt(uint d,uint i){return f16tof32((_Records[d+(i>>1)]>>(16*(i&1)))&65535u);}
+float2 signedPair(uint v){return float2(int(v<<16)>>16,int(v)>>16)/32767.;}
+float3 shColor(uint d,float3 dir){
+    float3 c=.5+.2820947918*float3(halfAt(d,14),halfAt(d,15),halfAt(d,16));
+    if(_Rest==0)return saturate(c);
+    float x=dir.x,y=dir.y,z=dir.z;
+    float basis[15]={
+        -.488602512*y,.488602512*z,-.488602512*x,
+        1.09254843*x*y,-1.09254843*y*z,.315391565*(3*z*z-1),-1.09254843*x*z,.546274215*(x*x-y*y),
+        -.59004359*y*(3*x*x-y*y),2.89061144*x*y*z,-.45704580*y*(5*z*z-1),.37317633*z*(5*z*z-3),
+        -.45704580*x*(5*z*z-1),1.44530572*z*(x*x-y*y),-.59004359*x*(x*x-3*y*y)};
+    uint k=_Rest/3;
+    [loop]for(uint i=0;i<k;i++){
+        uint j=18+i;
+        c+=basis[i]*float3(halfAt(d,j),halfAt(d,j+k),halfAt(d,j+2*k));
+    }
+    return saturate(c);
+}
+[numthreads(64,1,1)]
+void StaticExpand(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
+    uint g=group.x;
+    uint4 row=_Cut[g];
+    if(lane>=row.z)return;
+    uint index=row.y>=2?(row.x&0x0fffffffu)+lane:g*64+((lane*2+1)*min(64u,_Count-g*64))/(row.z*2);
+    uint d=index*(9+(_Rest+1)/2);
+    float3 p=asfloat(uint3(_Records[d],_Records[d+1],_Records[d+2]));
+    float4 q=normalize(float4(signedPair(_Records[d+3]),signedPair(_Records[d+4])));
+    float w=q.x,x=q.y,y=q.z,z=q.w;
+    float3 a=float3(1-2*(y*y+z*z),2*(x*y+z*w),2*(x*z-y*w));
+    float3 b=float3(2*(x*y-z*w),1-2*(x*x+z*z),2*(y*z+x*w));
+    float3 scale=exp(float3(halfAt(d,10),halfAt(d,11),halfAt(d,12)));
+    Splat s;
+    s.pos=float4(p,scale.z);
+    s.major=float4(a*scale.x,-1.-float(row.x>>28));
+    s.minor=float4(b*scale.y,row.y>2?asfloat(row.y):0);
+    s.color=float4(shColor(d,unit(p-_Viewer.xyz)),halfAt(d,13));
+    uint dst=row.w+lane;
+    if(dst>=_Limit)return;
+    _Rows[dst]=s;
+    // Radial keys keep the order of overlapping splats fixed on pure rotation.
+    float key=_Motion!=0?8191.-log2(1.+length(p-_Viewer.xyz))*1080.:4096.-dot(_Sort,float4(p,1));
+    _OutKeys[dst]=uint2((uint)clamp(key,0.,8191.),dst);
+}
+
+
+[numthreads(128,1,1)]
+void SpatialCut(uint tid:SV_GroupIndex){
+    uint begin=tid*_Groups/128,end=(tid+1)*_Groups/128,sum=0;
+    for(uint i=begin;i<end;i++){
+        uint4 map=_Clusters[i];
+        float3 a=_Bounds[map.z*2].xyz,b=_Bounds[map.z*2+1].xyz;
+        float3 mid=(a+b)*.5,ext=(b-a)*.5;
+        uint n=(_NoGpuCull!=0||visible(_VP0,mid,ext)||visible(_VP1,mid,ext))?map.y:0;
+        _Cut[i]=uint4(map.x,map.w==0?2u:map.w,n,sum);sum+=n;
+    }
+    uint start=scan(tid,sum);
+    for(uint j=begin;j<end;j++){
+        uint4 row=_Cut[j];
+        row.w=min(_Limit,start+row.w);row.z=min(row.z,_Limit-row.w);
+        _Cut[j]=row;
+    }
+    if(tid==127){
+        _Bins[259]=min(_Limit,start+sum);
+        _Args[0]=6;_Args[1]=_Bins[259]*_Copies;_Args[2]=0;_Args[3]=0;
+        if(_Indexed!=0){
+            _Args[4]=6*_Bins[259];_Args[5]=_Copies;_Args[6]=0;_Args[7]=0;_Args[8]=0;
+        }
+    }
+}
+
+
+// Packed animated DC preview, shared between both eyes.
+[numthreads(128,1,1)]
+void MovieExpand(uint id:SV_DispatchThreadID){
+    uint n=min(_Count,_Limit);
+    if(id==0){
+        _Bins[259]=n;
+        _Args[0]=6;_Args[1]=n*_Copies;_Args[2]=0;_Args[3]=0;
+        _Args[4]=6*n;_Args[5]=_Copies;_Args[6]=0;_Args[7]=0;_Args[8]=0;
+    }
+    if(id>=n)return;
+    uint d=3*((id*_Count)/n);
+    uint xy=_Records[d],zr=_Records[d+1],rgba=_Records[d+2];
+    float3 p=float3(xy&65535,xy>>16,zr&65535)/21845.-1.5;
+    float r=clamp(f16tof32(zr>>16),.00001,.012);
+    Splat s;
+    s.pos=float4(p,r);
+    s.major=float4(r,0,0,-1);
+    s.minor=float4(0,r,0,0);
+    s.color=float4(rgba&255,(rgba>>8)&255,(rgba>>16)&255,rgba>>24)/255.;
+    _Rows[id]=s;
+    float key=8191.-log2(1.+length(p-_Viewer.xyz))*3000.;
+    _OutKeys[id]=uint2((uint)clamp(key,0.,8191.),id);
+}

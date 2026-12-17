@@ -1,0 +1,8 @@
+from pathlib import Path
+import sys,json
+root=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(root))
+from progress import report
+views=json.loads((root/'progress-data.js').read_text('utf8')[14:-2])['views']
+key='Overdraw/exterior.html?v3'
+report(sys.argv[1],sys.argv[2],done=sys.argv[3:],views=[['Church tower',key]]+[x for x in views if x[1].split('?')[0]!=key.split('?')[0]],active=key,summary='Church exterior · PC replay · 750 px stereo · 50–62.5k')

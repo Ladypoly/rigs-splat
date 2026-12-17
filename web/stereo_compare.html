@@ -1,0 +1,92 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recorded v5 · Camera pilot and stereo</title>
+<style>__STYLE__
+h1{font-size:clamp(23px,3.8vw,36px)}select{max-width:100%}.row{margin-top:12px}
+#strip img{transform-origin:0 0;transform:translate(var(--dx,0),var(--dy,0)) scale(var(--mag,1))}
+#strip figure div{cursor:crosshair}#labelB{color:#62ddbf}#metrics tr.active{background:#10303b;color:#62ddbf}
+#metrics tr:not(.active){background:none;color:#e5f7fb}#metrics td:first-child{white-space:nowrap}
+#bars{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}#bars div{border-top:1px solid #264352;padding:9px 0}
+#bars i{display:block;background:#64e3c2;height:6px;border-radius:4px;margin:6px 0}
+#bars span{display:block;background:#496070;border-radius:4px}#bars b{font-size:18px}nav{gap:16px}
+</style></head>
+<body><main>
+<header><small>RECORDED v5 &nbsp; / &nbsp; TREE CREATURE + BRANCH</small><a id="orbit" target="_blank">Orbit selected clip ↗</a></header>
+<h1>From 18 videos to a <strong>tracked surface</strong></h1>
+<p>Six instants · 14 withheld cameras · 84 Blender comparisons. The inputs are simulated studio recordings with foreground masks.</p>
+<div class="row"><div class="controls"><select id="a" aria-label="Left clip"></select><select id="b" aria-label="Middle clip"></select></div>
+<div class="controls"><select id="camera" aria-label="Camera"></select><select id="zoom" aria-label="Magnification"><option value="1">Full view</option><option value="2">2× crop</option><option value="3" selected>3× crop</option><option value="5">5× crop</option></select></div></div>
+<div id="strip">
+<figure><div><img id="left" alt="Left clip"></div><figcaption id="labelA"></figcaption></figure>
+<figure><div><img id="middle" alt="Middle clip"></div><figcaption id="labelB"></figcaption></figure>
+<figure><div><img id="reference" alt="Blender reference"></div><figcaption>Blender · Cycles</figcaption></figure>
+</div>
+<div class="row"><button id="play">Play poses</button><input id="frame" aria-label="Pose" type="range" min="0" max="5" value="0"><output id="pose"></output></div>
+<p id="diff"></p>
+<div class="nowrap"><table><thead><tr><th>Version</th><th>Size</th><th>PSNR ↑</th><th>RGB error ↓</th><th>Detail ↑</th><th>Overlap ↑</th><th>Spill ↓</th></tr></thead><tbody id="metrics"></tbody></table></div>
+<p id="summary"></p>
+<nav><a id="download" download>Download selected RIGS</a><a href="Player.html" target="_blank">Open .rigs</a><a href="study.json" target="_blank">Measurements</a><a href="../../STEREO.md" target="_blank">Reproduction guide</a></nav>
+<section><h2>Which tracks survived?</h2>
+<p id="tracking"></p><div id="bars"></div>
+<p>Each bar shows the percentage of patch links accepted between adjacent poses. Gray marks resets after a poor match. Neighbor motion helps where the cameras cannot triangulate an individual patch. The percentages describe associations, not ground-truth accuracy.</p>
+<p id="motion"></p></section>
+<section><h2>Reading the comparison</h2>
+<p>The pilot reconstructs silhouettes independently. Stereo tests depth hypotheses against the color videos, matches surfaces over time and trains local ellipses, opacity, color and reflections. At 20k each patch carries one splat. The 200k fits redistribute samples by image error.</p>
+<p>Grid labels give cells per axis. Both wide versions expand the volume and accept locations visible to six cameras. The 512 wide fit also relaxes the silhouette threshold. All versions use the same videos. No evaluation image, depth pass or Blender mesh entered the fit. Results informed variant selection.</p>
+<p>Scores use 896 × 896 images on black. PSNR and absolute RGB error use the subject and a five-pixel rim. Detail is the cosine similarity of high-frequency luminance. Overlap measures visible silhouette intersection over union. Spill counts pixels beyond a three-pixel margin across all 84 views.</p>
+</section>
+</main><script>
+const data=__RESULTS__, $=id=>document.getElementById(id)
+const labels={pilot:'Pilot · 20k','control-36':'Stereo · 20k','tracked-0':'Before fit · 200k','tracked-36':'256 · 200k',fine:'512 · 200k',wide:'512 wide · 200k'}
+if(data.branch)labels.branch='384 wide · 200k'
+for(const [key,name] of Object.entries(labels)){
+  for(const id of ['a','b'])$(id).add(new Option(name,key))
+  const s=data[key],r=document.createElement('tr')
+  r.id='row-'+key
+  for(const v of [name,(s.bytes/1e6).toFixed(2)+' MB',s.psnr.toFixed(2)+' dB',s.mae.toFixed(2),s.detail.toFixed(3),(100*s.iou).toFixed(1)+'%',s.spill.toLocaleString('en-US')]){
+    const cell=document.createElement('td');cell.textContent=v;r.append(cell)
+  }
+  $('metrics').append(r)
+}
+data.cameras.forEach((name,i)=>$('camera').add(new Option(name,i)))
+$('b').value=data.selected
+$('camera').value='3'
+let center=[.53,.46],timer
+function zoom(){
+  const m=+$('zoom').value,style=$('strip').style
+  style.setProperty('--mag',m)
+  for(const [i,k] of ['--dx','--dy'].entries())style.setProperty(k,100*Math.max(1-m,Math.min(0,.5-center[i]*m))+'%')
+}
+function update(){
+  const a=$('a').value,b=$('b').value,t=+$('frame').value,j=+$('camera').value,v=data.views[t*14+j],suffix='/'+t+'_'+j+'.png'
+  $('left').src=a+suffix;$('middle').src=b+suffix;$('reference').src='reference'+suffix
+  $('labelA').textContent=labels[a];$('labelB').textContent=labels[b]
+  $('pose').textContent=(t+1)+' / 6 · Blender '+v.source
+  $('diff').textContent='Left '+v[a].psnr.toFixed(2)+' dB · Middle '+v[b].psnr.toFixed(2)+' dB. Click any image to center all crops.'
+  const base=data.paths[b]
+  $('orbit').href=base+'.html';$('download').href=base+'.rigs'
+  for(const k of Object.keys(labels))$('row-'+k).classList.toggle('active',k===b)
+  const s=data[b],track=data.tracking[b],motion=data.motion[b]
+  $('summary').textContent=b==='pilot'?'The pilot is the baseline. Select a trained version to compare.':labels[b]+' beats the pilot in '+s.wins+' of 84 views by PSNR. Mean RGB error fell by '+(100*(1-s.mae/data.pilot.mae)).toFixed(1)+'%. Bright highlight recovery was '+(s.recall*100).toFixed(2)+'%.'
+  $('tracking').textContent=track?track.uninterrupted.toLocaleString('en-US')+' of 20,000 patch IDs survive all six poses. '+(100*track.stereo_fraction).toFixed(1)+'% of patch observations passed the stereo confidence test.':'The pilot reorders independent samples at each pose.'
+  $('bars').replaceChildren()
+  if(track)for(const step of track.steps){
+    const value=step.links/200
+    const box=document.createElement('div')
+    box.innerHTML='<small>'+step.frame+' → '+(step.frame+1)+'</small><span><i style="width:'+value+'%"></i></span><b>'+value.toFixed(1)+'%</b>'
+    $('bars').append(box)
+  }
+  $('motion').textContent=motion?'For nearby samples moving over 10 cm, the median displacement error '+(track?'on accepted links':'of pilot storage slots')+' was '+(motion.moving_median_m*100).toFixed(1)+' cm. The reference uses the nearest sampled Blender mesh point within 7.5 cm.':''
+}
+for(const id of ['a','b','camera'])$(id).onchange=update
+$('zoom').onchange=zoom
+for(const box of document.querySelectorAll('figure div'))box.onclick=e=>{
+  const r=box.getBoundingClientRect(),m=+$('zoom').value
+  center=[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height].map((v,i)=>(v-parseFloat($('strip').style.getPropertyValue(['--dx','--dy'][i]))/100)/m)
+  if(m===1)$('zoom').value=3
+  zoom()
+}
+function pause(){clearInterval(timer);timer=null;$('play').textContent='Play poses'}
+$('frame').oninput=()=>{pause();update()}
+$('play').onclick=()=>{if(timer)return pause();$('play').textContent='Pause';timer=setInterval(()=>{$('frame').value=(+$('frame').value+1)%6;update()},500)}
+zoom();update()
+</script></body></html>

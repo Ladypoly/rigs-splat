@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RIGS v4 · Temporal compression</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e5f7fb;background:#061924;font:15px/1.5 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1180px;margin:auto;padding:clamp(16px,3vw,42px)}header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+small,figcaption,output{color:#abcbd7;font:12px/1.5 Consolas,monospace}h1{font-size:clamp(24px,4vw,40px);line-height:1.13;letter-spacing:-.04em;margin:19px 0 9px}h2{font-size:20px;margin:12px 0 6px}
+p{color:#afcbd8;margin:6px 0 16px}a{color:#bbeef5;text-underline-offset:4px}strong{color:#64e3c2}
+section{margin-top:22px;border-top:1px solid #264352;padding-top:10px}
+button,select{background:#0b2836;color:#e5f7fb;font:inherit;border:1px solid #456772;border-radius:20px;padding:5px 11px;cursor:pointer}
+button:hover,select:hover{border-color:#ffc562}input{flex:1;min-width:72px;cursor:pointer;accent-color:#ffc562}
+#strip{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0}figure{margin:0;min-width:0}figure div{overflow:hidden;background:black;aspect-ratio:1;cursor:crosshair}
+figure img{width:100%;display:block;transform:scale(var(--mag,3));transform-origin:var(--px,52%) var(--py,34%);pointer-events:none}figcaption{padding:7px 0}
+#bars>div{display:grid;grid-template-columns:28px auto 80px;gap:12px;align-items:center;margin-bottom:8px}#bars b{text-align:right}
+.track{display:flex;background:#102e3c;height:17px;border-radius:3px;overflow:hidden}.track i:first-child,.static{background:#7295b9}.track i:last-child,.motion{background:#64e3c2}
+.legend i{display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:2px}.legend{margin:10px 0;display:block}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:right;border-bottom:1px solid #234450;padding:8px 4px}th:first-child,td:first-child{text-align:left}th{font-size:12px;color:#a6c8d1}tbody tr:last-child{color:#79e2cc}nav{justify-content:flex-start;font-size:14px}
+#path{height:36px;display:flex;gap:2px;margin:14px 0}#path i{flex:1;background:#183c4d;border-radius:2px}#path .anchor{background:#7295b9}#path .needed{background:#64e3c2}#path .chosen{background:#ffc562}
+@media(max-width:600px){th,td{font-size:11px}button,select{font-size:12px}figcaption{font-size:10px}#strip{gap:3px}.row{gap:6px}}
+</style></head>
+<body><main>
+<header><small>RIGS v4 &nbsp; / &nbsp; TREE CREATURE + BRANCH</small><a href="Perch-v4.html" target="_blank">Orbit in 3D ↗</a></header>
+<h1><strong id="saving"></strong> smaller with identical playback images</h1>
+<p>200,000 splats · 72 frames · 24 fps source · View-dependent reflections included</p>
+<div id="bars"></div>
+<small class="legend"><i class="static"></i>Splat attributes, lighting and header &nbsp; <i class="motion"></i>Motion and prediction data</small>
+<section><div class="row"><h2>Matched views</h2><div>
+<select id="view" aria-label="Test camera"><option value="0">View 1</option><option value="1">View 2</option><option value="2">View 3</option></select>
+<select id="zoom" aria-label="Magnification"><option value="1">Whole view</option><option value="2">2× crop</option><option value="3" selected>3× crop</option><option value="5">5× crop</option></select></div></div>
+<div id="strip">
+<figure><div><img id="old" alt="RIGS v3 render"></div><figcaption>v3 · Original</figcaption></figure>
+<figure><div><img id="new" alt="RIGS v4 render"></div><figcaption>v4 · Compressed</figcaption></figure>
+<figure><div><img id="ref" alt="Blender reference"></div><figcaption>Blender · Cycles</figcaption></figure>
+</div>
+<div class="row"><button id="play">Play poses</button><input id="frame" aria-label="Test pose" type="range" min="0" max="11" value="6"><output id="pose"></output></div>
+<p id="diff"></p>
+<table><thead><tr><th>Clip</th><th>Motion</th><th>First preview</th><th>PSNR ↑</th><th>RGB error ↓</th><th>Spill</th></tr></thead><tbody id="metrics"></tbody></table>
+<p>All 36 pairs match pixel for pixel. Both also match the original scored v3 images, so the same Blender measurements apply. PSNR and RGB error cover the subject and a five-pixel rim. Spill counts pixels beyond a three-pixel margin. Preview includes the first pose at 25,000 splats, before prefetch.</p>
+<section><h2>Jump to an uncached frame</h2>
+<p>V4 stores four poses independently. For other frames, it predicts motion between poses and stores the exact corrections. A jump can fetch more bytes than v3. During continuous playback the player reuses earlier requests.</p>
+<div class="row"><output id="which"></output><input id="seek" aria-label="Inspect seek" type="range" min="0" max="71" value="29"></div>
+<div id="path" aria-hidden="true"></div>
+<small class="legend"><i style="background:#ffc562"></i>Selected &nbsp; <i class="motion"></i>Required poses &nbsp; <i class="static"></i>Other independent poses</small>
+<p id="budget"></p>
+<nav><a href="Perch-v4.rigs" download>Download the clip</a><a href="Player.html" target="_blank">Open .rigs</a><a href="metrics.json" target="_blank">Measurements</a></nav>
+</section></section>
+</main><script>
+const data=__RESULTS__, $=id=>document.getElementById(id), mb=n=>(n/1e6).toFixed(2)+' MB';
+$('saving').textContent=(100*(1-data.v4.bytes/data.v3.bytes)).toFixed(1)+'%';
+for(const key of ['v3','v4']){
+ const d=data[key],s=d.quality,bar=document.createElement('div'),row=document.createElement('tr');
+ bar.innerHTML='<span>'+key+'</span><div class="track"><i></i><i></i></div><b>'+mb(d.bytes)+'</b>';
+ bar.querySelectorAll('i').forEach((el,j)=>el.style.width=(j?d.motion:d.static)*100/data.v3.bytes+'%');
+ $('bars').append(bar);
+ for(const value of [key,mb(d.motion),mb(d.first),s.roi_psnr_db.toFixed(2)+' dB',s.roi_mae_255.toFixed(2),s.outside_pixels]){
+  const cell=document.createElement('td');cell.textContent=value;row.append(cell);
+ }
+ $('metrics').append(row);
+}
+let timer;
+function images(){
+ const d=data.views[3*(+$('frame').value)+Number($('view').value)],key='/'+d.frame+'_'+d.view+'.png';
+ $('old').src='v3'+key;$('new').src='v4'+key;$('ref').src='reference'+key;
+ $('pose').textContent='Frame '+(253+d.frame)+' · '+(1+Number($('frame').value))+' / 12';
+ $('diff').textContent=d.changed+' changed pixels between v3 and v4 · '+d.psnr.toFixed(2)+' dB against Blender in this view. Click an image to reframe all three.';
+}
+function zoom(x,y){
+ for(const [k,v] of [['mag',$('zoom').value],['px',x+'%'],['py',y+'%']])$('strip').style.setProperty('--'+k,v);
+}
+function reset(){zoom(...[[52,34],[59,40],[50,44]][+$('view').value])}
+for(const el of document.querySelectorAll('figure div'))el.onclick=e=>{
+ const r=el.getBoundingClientRect(),z=+$('zoom').value;
+ const value=(k,j)=>parseFloat($('strip').style.getPropertyValue(k))*(1-1/z)+100*j/z;
+ const x=value('--px',(e.clientX-r.left)/r.width),y=value('--py',(e.clientY-r.top)/r.height);
+ if(z===1)$('zoom').value=3;
+ const half=50/Number($('zoom').value),clamp=a=>Math.min(100-half,Math.max(half,a));
+ zoom((clamp(x)-half)*100/(100-2*half),(clamp(y)-half)*100/(100-2*half));
+};
+function stop(){clearInterval(timer);timer=null;$('play').textContent='Play poses'}
+$('play').onclick=()=>{if(timer)return stop();
+ $('play').textContent='Pause';timer=setInterval(()=>{$('frame').value=(+$('frame').value+1)%12;images()},420);
+};
+$('frame').oninput=()=>{stop();images()};$('view').onchange=()=>{reset();images()};$('zoom').onchange=reset;
+function seek(){
+ const i=+$('seek').value,s=data.seeks[i];
+ $('which').textContent='Frame '+(253+i);
+ $('path').replaceChildren(...data.seeks.map((d,k)=>{
+  const e=document.createElement('i');e.className=i===k?'chosen':s.blocks.includes(k)?'needed':d.blocks.length===1?'anchor':'';return e;
+ }));
+ $('budget').textContent='Pose data only · v3 '+Math.round(s.v3/1000)+' kB · v4 '+Math.round(s.v4/1000)+' kB across '+s.blocks.length+' block'+(s.blocks.length===1?'':'s')+'. Shared geometry and the prediction tree are already loaded.';
+}
+$('seek').oninput=seek;seek();reset();images();
+</script></body></html>
