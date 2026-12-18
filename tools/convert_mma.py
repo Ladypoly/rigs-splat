@@ -3,7 +3,7 @@ import json,struct,zlib,sys,shutil
 from pathlib import Path
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
-root=Path(__file__).resolve().parent
+root=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root/'.research/mint-supplied/src'))
 from mintfmt import codec as cd, container
 out=root/'outputs/MMA'
