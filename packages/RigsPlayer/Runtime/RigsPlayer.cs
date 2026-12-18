@@ -25,6 +25,7 @@ namespace RigsV6
     public sealed class RigsPlayer : MonoBehaviour
     {
         internal const int MinBudget=25000,MaxBudget=400000;
+        internal const float MinImportance=.1f,MaxImportance=10;
 
         [Tooltip("Embedded archive. Leave empty to use Source.")]
         [SerializeField] internal TextAsset clip;
@@ -40,6 +41,8 @@ namespace RigsV6
         [SerializeField,Range(MinBudget,MaxBudget)] int visibleBudget=50000;
         [Tooltip("Where spatial scans spend their detail.")]
         [SerializeField] DetailPriority detailPriority;
+        [Tooltip("In a scene with several players, how much of the shared splat budget this one gets compared with others of the same size on screen.")]
+        [SerializeField,Range(MinImportance,MaxImportance)] float importance=1;
         [Tooltip("On a headset, lower the URP render scale while a clip is open.")]
         [SerializeField] bool adaptiveResolution=true;
         [Tooltip("Add the collision mesh of the archive as a mesh collider, if it has one.")]
@@ -89,6 +92,9 @@ namespace RigsV6
         public int VisibleBudget{get=>visibleBudget;set=>visibleBudget=Mathf.Clamp(value,MinBudget,MaxBudget);}
         /// <summary>Where spatial scans spend their detail. Other clips ignore it.</summary>
         public DetailPriority DetailPriority{get=>detailPriority;set=>detailPriority=value;}
+        /// <summary>With several players in a scene, the weight of this one when they divide the splats, 0.1 to 10. At 1, size
+        /// on screen alone decides. Important clips also open first. See <see cref="RigsScene"/>.</summary>
+        public float Importance{get=>importance;set=>importance=Mathf.Clamp(value,MinImportance,MaxImportance);}
         /// <summary>Lets the player lower the URP render scale on mobile while a clip is open. This affects the whole view.</summary>
         public bool AdaptiveResolution{get=>adaptiveResolution;set=>adaptiveResolution=value;}
         /// <summary>Adds the collision mesh of the archive as one <see cref="MeshCollider"/> on a child object. Archives without one ignore it.</summary>
@@ -142,7 +148,7 @@ namespace RigsV6
         internal Func<RigsGpu,Matrix4x4,Matrix4x4,int,Matrix4x4,Matrix4x4> PoseOverride;
         bool held;
         // A held player decodes and fills its buffers, but the renderer feature skips it.
-        internal bool Held{get=>held;set{held=value;if(held)Active.Remove(this);}}
+        internal bool Held{get=>held;set{held=value;if(held){Active.Remove(this);RigsScene.Trim();}}}
 
         internal static void DefaultSpatial(SpatialCache pages){pages.EnableResidency();pages.EnableFlow();}
         internal static void DefaultGpu(RigsGpu gpu){
@@ -158,12 +164,21 @@ namespace RigsV6
         bool Fine=>loadFineDetail&&!Application.isMobilePlatform;
         int MovieBudget=>quality==RigsQuality.Fixed?visibleBudget:Application.isMobilePlatform?AutoQuality.MaxSplats:int.MaxValue;
 
-        void OnEnable(){if(clip||!string.IsNullOrWhiteSpace(source))Open(frame);}
-        void OnDisable(){if(Ready)frame=Frame;Release();}
+        void OnEnable(){RigsScene.Enter(this);if(clip||!string.IsNullOrWhiteSpace(source))Open(frame);}
+        void OnDisable(){if(Ready)frame=Frame;Release();RigsScene.Leave(this);}
+        // A server that takes its time holds up other clips for a moment only.
+        internal bool Opening=>network!=null&&gpu==null&&Time.unscaledTime-opened<3;
+        float opened;
+        internal bool Waiting{get;private set;}
 
         void Open(int start){
             Release();
-            frame=start;clock=0;openFine=Fine;openSlots=detailSlots;
+            frame=start;clock=0;
+            Waiting=true;
+            if(RigsScene.MayOpen(this))Connect();
+        }
+        void Connect(){
+            Waiting=false;opened=Time.unscaledTime;openFine=Fine;openSlots=detailSlots;
             try{
                 string url=null,path=null;byte[] bytes=null;
                 if(clip)bytes=clip.bytes;
@@ -229,6 +244,7 @@ namespace RigsV6
             Failed?.Invoke(e);
         }
         void Update(){
+            if(Waiting&&RigsScene.MayOpen(this))Connect();
             if(network==null)return;
             if(network.failure!=null){Fail(network.failure);return;}
             if(!network.ready)return;
@@ -239,6 +255,7 @@ namespace RigsV6
                 if(gpu==null)return;
             }
             if(Stale()){Open(frame);return;}
+            if(RigsScene.Shared){gpu.MakeLevels();gpu.TakeLevels();}
             if(applied!=(quality,adaptiveResolution,visibleBudget))Control();
             Solid();
             var pages=gpu.clip.spatial;
@@ -307,11 +324,13 @@ namespace RigsV6
 #endif
 #endif
         void Release(){
+            Waiting=false;
             if(gpu!=null)StopControl();
             solid?.Dispose();solid=null;
             Active.Remove(this);
             network?.Dispose();network=null;
             gpu?.Dispose();gpu=null;
+            RigsScene.Trim();
         }
     }
 }

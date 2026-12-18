@@ -44,6 +44,7 @@ namespace RigsV6
         public Vector4[][] bounds;
         internal SpatialCache spatial;
         internal int frameOffset;
+        internal SplatLevels levels;
         internal RigsAnimatedClip animated;
         internal Vector3[] solidVertices;
         internal int[] solidTriangles;
@@ -210,8 +211,14 @@ namespace RigsV6
             var records=new uint[n*(stride/4)];
             for(int j=0,at=groups*32;j<stride;j++)for(int i=0;i<n;i++)
                 records[i*(stride/4)+(j>>2)]|=(uint)raw[at++]<<((j&3)*8);
+            SplatLevels levels=null;
+            if(RigsScene.Shared){
+                levels=SplatLevels.Build(records,n,h.rest,bounds);
+                Array.Resize(ref records,records.Length+levels.rows.Length);
+                levels.rows.CopyTo(records,records.Length-levels.rows.Length);levels.rows=null;
+            }
             h.vertices=1;h.atlas=new[]{1,1,1};
-            return new RigsClip{info=h,dense=quality,records=records,clusters=new uint[4*groups],atlas=new byte[3],bounds=new[]{bounds}};
+            return new RigsClip{info=h,levels=levels,dense=quality,records=records,clusters=new uint[4*groups],atlas=new byte[3],bounds=new[]{bounds}};
         }
         internal sealed class Pages
         {

@@ -15,3 +15,4 @@ MonoBehaviour:
   select: {fileID: 7200000, guid: 0341b48d594a281408050c9879562cc7, type: 3}
   movie: {fileID: 7200000, guid: f3e5c78a27e8ef0fe8d3d8da948eb0ad, type: 3}
   splat: {fileID: 4800000, guid: b75a3dc082c90884194bceb67603131d, type: 3}
+  scene: {fileID: 4800000, guid: 2cff3a941c20473690fbf4350ec688ae, type: 3}

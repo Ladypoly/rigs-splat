@@ -1,4 +1,5 @@
 #pragma kernel Expand
+#pragma multi_compile_local _ RIGS_SCENE
 #pragma target 5.0
 // Segmented animation with shared curve tables. All source attributes are evaluated
 // for the requested time sample. Rows are in sampling order, so any prefix is usable.
@@ -11,6 +12,11 @@ RWStructuredBuffer<uint2> _OutKeys;
 RWStructuredBuffer<uint> _Bins;
 RWBuffer<uint> _Args;
 uint _Limit,_Copies,_Time;
+#if defined(RIGS_SCENE)
+RWStructuredBuffer<uint> _Total;
+uint _Slot,_First,_DepthBits;
+float _WorldScale;
+#endif
 float4 _Viewer;
 float2 half2At(uint i){uint v=_Movie[i];return float2(f16tof32(v),f16tof32(v>>16));}
 float4 half4At(uint i){return float4(half2At(i),half2At(i+1));}
@@ -32,16 +38,26 @@ float3 archive(float3 p){return float3(dot(_AxisX.xyz,p),dot(_AxisY.xyz,p),dot(_
 [numthreads(128,1,1)]
 void Expand(uint id:SV_DispatchThreadID){
     uint count=_Movie[11],n=min(count,_Limit),T=_Movie[12];
+    #if defined(RIGS_SCENE)
+    uint dst=_Total[0]+_First+id;
+    #else
+    uint dst=id;
     if(id==0){
         _Bins[259]=n;
         _Args[0]=6;_Args[1]=n*_Copies;_Args[2]=0;_Args[3]=0;
         _Args[4]=6*n;_Args[5]=_Copies;_Args[6]=0;_Args[7]=0;_Args[8]=0;
     }
+    #endif
     if(id>=n)return;
     uint t=min(_Time,T-1u),d=_Movie[10]+id*ROW,k;
     uint w3=_Movie[d+3],w4=_Movie[d+4],w24=_Movie[d+24];
     Splat s=(Splat)0;
-    _Rows[id]=s;_OutKeys[id]=uint2(0,id);
+    #if defined(RIGS_SCENE)
+    uint row=dst|(_Slot<<24);
+    #else
+    uint row=dst;
+    #endif
+    _Rows[dst]=s;_OutKeys[dst]=uint2(0,row);
     if(t<(w3>>24)||t>=(w4>>24))return;
 
     float opacity=0;
@@ -93,7 +109,11 @@ void Expand(uint id:SV_DispatchThreadID){
     if(n<count){
         float threshold=f16tof32(_Movie[_Movie[10]+(n-1u)*ROW+25]>>16);
         float kept=1.-exp(-f16tof32(_Movie[d+25])*threshold);
+        #if defined(RIGS_SCENE)
+        grow=min(2.2*max(1.,sqrt(25000./n)),pow(max(kept,.0005),-.4));
+        #else
         grow=min(2.2,pow(max(kept,.01),-.4));
+        #endif
     }
 
     lut=_Movie[7];
@@ -121,6 +141,12 @@ void Expand(uint id:SV_DispatchThreadID){
     s.major=float4(archive(axis[u])*max(size[u]*grow,1e-6),-1);
     s.minor=float4(archive(axis[v])*max(size[v]*grow,1e-6),0);
     s.color=float4(max(c,0.),min(opacity,1.));
-    _Rows[id]=s;
-    _OutKeys[id]=uint2((uint)clamp(32767.-log2(1.+length(ray))*10000.,0.,32767.),id);
+    _Rows[dst]=s;
+    #if defined(RIGS_SCENE)
+    // Same key as worldKey in Select.compute.
+    float bins=_DepthBits==20?1048576.:32768.;
+    _OutKeys[dst]=uint2((uint)clamp(bins-1.-log2(1.+_WorldScale*length(ray))*(bins*.125),0.,bins-1.),row);
+    #else
+    _OutKeys[dst]=uint2((uint)clamp(32767.-log2(1.+length(ray))*10000.,0.,32767.),row);
+    #endif
 }

@@ -299,22 +299,15 @@ namespace RigsV6
             }
             return b<<16|a;
         }
-        // Four sides and the near plane of one view, widened by a factor.
-        readonly struct Frustum
-        {
-            readonly Vector4 a,b,c,d,e;
-            readonly Vector3 ra,rb,rc,rd,re; // absolute normals, for the half size of a box
-            public Frustum(Matrix4x4 vp,float pad){
-                var z=vp.GetRow(3)*pad;var x=vp.GetRow(0);var y=vp.GetRow(1);
-                a=z;b=z+x;c=z-x;d=z+y;e=z-y;
-                static Vector3 Size(Vector4 p)=>new Vector3(Math.Abs(p.x),Math.Abs(p.y),Math.Abs(p.z));
-                ra=Size(a);rb=Size(b);rc=Size(c);rd=Size(d);re=Size(e);
-            }
-            static bool Hit(in Vector4 p,in Vector3 q,in Vector3 m,in Vector3 s)=>
-                p.x*m.x+p.y*m.y+p.z*m.z+p.w+q.x*s.x+q.y*s.y+q.z*s.z>=0;
-            public bool Sees(in Vector3 middle,in Vector3 half)=>
-                Hit(a,ra,middle,half)&&Hit(b,rb,middle,half)&&Hit(c,rc,middle,half)&&Hit(d,rd,middle,half)&&Hit(e,re,middle,half);
+        // Splats that this scan leaves to the other players of its scene. The limits of the buffers stay the same.
+        int ceded;
+        internal int Ceded{
+            get=>ceded;
+            set{if(value!=ceded){ceded=value;lastLimit=-1;}}
         }
+        internal int Used=50000;  // splats of the last plan
+        internal bool Full=true;  // it left out detail for lack of budget
+        internal int Pinned; // splats of the cells in view at their first level, the least this scan can draw
         internal int FixedBudget; // 0 follows head motion and missed frames
         DetailPriority detailPriority;
         bool release;
@@ -405,6 +398,7 @@ namespace RigsV6
                     budget=Math.Max(50000,budget-room);
                 }
             }
+            budget-=ceded;
             var eye=(Vector3)((r.left.camera+r.right.camera)*.5f);
             var forward=((Vector3)(r.left.depth+r.right.depth)).normalized;
             int used=0;far=false;
@@ -429,11 +423,11 @@ namespace RigsV6
             if(Near)Array.Clear(warm,0,warm.Length);
             // A cell on display leaves a little later than it enters.
             float enter=Smooth?1.025f:1.01f,leave=Smooth?1.065f:Motion?1.024f:1.01f;
-            var leftIn=new Frustum(r.left.vp,enter);var rightIn=new Frustum(r.right.vp,enter);
-            var leftOut=new Frustum(r.left.vp,leave);var rightOut=new Frustum(r.right.vp,leave);
-            var nextIn=new Frustum(nextView,enter);var nextOut=new Frustum(nextView,leave);
-            var leftWide=new Frustum(r.left.vp,1.45f);var rightWide=new Frustum(r.right.vp,1.45f);
-            var soonWide=new Frustum(soonView,1.2f);
+            var leftIn=new SplatFrustum(r.left.vp,enter);var rightIn=new SplatFrustum(r.right.vp,enter);
+            var leftOut=new SplatFrustum(r.left.vp,leave);var rightOut=new SplatFrustum(r.right.vp,leave);
+            var nextIn=new SplatFrustum(nextView,enter);var nextOut=new SplatFrustum(nextView,leave);
+            var leftWide=new SplatFrustum(r.left.vp,1.45f);var rightWide=new SplatFrustum(r.right.vp,1.45f);
+            var soonWide=new SplatFrustum(soonView,1.2f);
             bool Seen(bool shown,in Vector3 m,in Vector3 s)=>shown?
                 leftOut.Sees(m,s)||rightOut.Sees(m,s)||ahead&&nextOut.Sees(m,s):
                 leftIn.Sees(m,s)||rightIn.Sees(m,s)||ahead&&nextIn.Sees(m,s);
@@ -566,11 +560,11 @@ namespace RigsV6
                     candidates.Add(id);
                 }
             }
-            release=false;
+            release=false;Pinned=used;Full=false;
             Sort(candidates,priority);
             if(far){
                 Array.Copy(desired,steady,cells);
-                int plan=used,limit=Math.Min(FarBudget,Capacity-3200);
+                int plan=used,limit=Math.Min(FarBudget,Capacity-3200)-ceded;
                 foreach(int id in candidates){
                     int cell=id%cells,prev=steady[cell];
                     if(id<=prev)continue;
@@ -579,7 +573,9 @@ namespace RigsV6
                 }
                 foreach(int id in candidates){
                     int cell=id%cells,extra=h.counts[id]-h.counts[cell];
-                    if(distant[cell]&&steady[cell]==id&&used+extra<=budget){desired[cell]=id;used+=extra;}
+                    if(!distant[cell])continue;
+                    if(steady[cell]==id&&used+extra<=budget){desired[cell]=id;used+=extra;}
+                    else if(id>desired[cell])Full=true;
                 }
             }
             foreach(int id in candidates){
@@ -588,7 +584,9 @@ namespace RigsV6
                 if(id<=prev)continue;
                 int extra=h.counts[id]-h.counts[prev];
                 if(used+extra<=budget){desired[cell]=id;used+=extra;}
+                else Full=true;
             }
+            Used=used;
             // The worker only shares the list of requests.
             lock(gate){
                 requests.Clear();
@@ -757,12 +755,12 @@ namespace RigsV6
         void SmoothMap(bool useReserve=false){
             float now=Clock+1;
             int total=0,blocks=0;
-            bool pressure=Steady&&allowed<60000&&Selected>allowed+(Flow?1300:2400);
+            bool pressure=Steady&&allowed<60000&&Selected>allowed-ceded+(Flow?1300:2400);
             float Life(int cell)=>Steady&&fastFade[cell]?(Flow?.205f:.108f):Duration;
             int kept=0;
             // Keep space for pinned proxies while a fast move expands the view.
             // Avoid spending that space on a ready detail page at the fringe.
-            bool admitDetail=!Steady||Selected<=Capacity-4000;
+            bool admitDetail=!Steady||Selected<=Capacity-ceded-4000;
             transitions.Clear();
             int Blocks(int id)=>(h.counts[id]+63)/64;
             for(int i=0;i<cells;i++){
@@ -824,6 +822,7 @@ namespace RigsV6
                     // cells while the first downgrades finish fading.
                     guard=useReserve?entryMargin:Guard;
                 }
+                if(h.counts[next]>h.counts[active])guard+=ceded;
                 if(prior[i]>=0||total+h.counts[next]>Capacity-guard||blocks+Blocks(next)>blockCount){
                     waiting=true;Deferred++;kept+=Math.Max(0,h.counts[next]-h.counts[active]);continue;
                 }

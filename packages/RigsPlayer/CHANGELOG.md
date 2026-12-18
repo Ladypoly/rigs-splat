@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.11
+
+- Several players in one scene now share one splat budget and are sorted and drawn together, so scans that overlap blend correctly. One player on its own draws as before.
+- Still scans get smaller versions of themselves in memory when a scene has several players. Far objects use a few hundred splats, and very small ones are left out.
+- New: `RigsScene.Budget`, the splats that all players draw together, and `Importance` on the player, its weight when they divide them.
+- Objects behind level geometry are skipped in scenes with baked occlusion culling.
+- With many players, clips open two at a time, the largest and most important ones first.
+
 ## 0.1.10
 
 - Spatial scans: loaded detail waits less for room on display while you move. When some waits, up to 4,000 splats of the budget go to the fades until it has caught up.

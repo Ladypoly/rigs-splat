@@ -249,6 +249,66 @@ namespace RigsV6.Tests
                 target.Release();UnityEngine.Object.DestroyImmediate(target);UnityEngine.Object.DestroyImmediate(image);
             }
         }
+        // One player draws alone. The others join, share one list, and leave again.
+        [UnityTest] public IEnumerator SeveralPlayersShareOneList(){
+            var urp=GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            if(!urp||!HasFeature(urp))Assert.Ignore("Run RIGS > Add to URP renderer first");
+            var view=new GameObject("RIGS test camera");
+            var camera=view.AddComponent<Camera>();
+            camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=Color.black;camera.fieldOfView=90;
+            var target=new RenderTexture(300,100,24,RenderTextureFormat.ARGB32);
+            camera.targetTexture=target;
+            var image=new Texture2D(300,100,TextureFormat.RGB24,false);
+            var others=new System.Collections.Generic.List<GameObject>();
+            // Lit pixels of the left, middle and right third.
+            int[] Lit(){
+                camera.Render();
+                RenderTexture.active=target;image.ReadPixels(new Rect(0,0,300,100),0,0);RenderTexture.active=null;
+                var lit=new int[3];var pixels=image.GetPixels32();
+                for(int i=0;i<pixels.Length;i++)if(pixels[i].r+pixels[i].g+pixels[i].b>60)lit[i%300/100]++;
+                return lit;
+            }
+            RigsPlayer Add(byte[] archive,float x){
+                var other=new GameObject("RIGS other");others.Add(other);
+                other.transform.position=new Vector3(x,0,2);other.transform.localScale=Vector3.one*.1f;
+                var p=other.AddComponent<RigsPlayer>();
+                p.Failed+=e=>failure=e;p.Load(Save(archive,"other"+others.Count+".rigs"));
+                return p;
+            }
+            try{
+                host.transform.position=Vector3.forward*2;host.transform.localScale=Vector3.one*.1f;
+                yield return Open(TestArchives.Static());
+                for(int i=0;i<10;i++)yield return null;
+                var lit=Lit();
+                Assert.IsNull(RigsScene.Current,"One player draws on its own");
+                Assert.Greater(lit[1],200);Assert.Less(lit[0]+lit[2],200);
+
+                var still=Add(TestArchives.Static(5000),-4);var movie=Add(TestArchives.Frames(),4);
+                Assert.IsTrue(movie.Waiting||movie.Opening);
+                yield return Until(()=>failure!=null||still.Ready&&movie.Ready&&player.gpu.Layered&&RigsScene.Current!=null,"others join");
+                Assert.IsNull(failure);
+                for(int i=0;i<10;i++)yield return null;
+                lit=Lit();
+                for(int i=0;i<3;i++)Assert.Greater(lit[i],200,"Third "+i);
+                Assert.AreEqual(1,loaded,"The first clip stays open");
+
+                still.gameObject.SetActive(false);
+                yield return null;
+                lit=Lit();
+                Assert.Less(lit[0],200);Assert.Greater(lit[2],200);
+                Assert.IsNotNull(RigsScene.Current);
+                movie.Unload();
+                yield return null;yield return null;
+                lit=Lit();
+                Assert.IsNull(RigsScene.Current,"The list is gone with the second player");
+                Assert.Greater(lit[1],200);Assert.Less(lit[2],200);
+            }finally{
+                camera.targetTexture=null;
+                foreach(var g in others)UnityEngine.Object.DestroyImmediate(g);
+                UnityEngine.Object.DestroyImmediate(view);
+                target.Release();UnityEngine.Object.DestroyImmediate(target);UnityEngine.Object.DestroyImmediate(image);
+            }
+        }
         static bool HasFeature(UniversalRenderPipelineAsset urp){
             foreach(var data in urp.rendererDataList)
                 if(data&&data.rendererFeatures.Exists(f=>f is RigsFeature&&f.isActive))return true;

@@ -6,7 +6,7 @@ A Unity package that streams and plays `.rigs` Gaussian splat archives in URP. I
 
 You need Unity 6000.3 with URP 17.3. In **Window → Package Manager → +**, choose one of these:
 
-- **Install package from tarball** and pick `com.sidequest.creator-sdk.rigs-player-0.1.9.tgz`.
+- **Install package from tarball** and pick `com.sidequest.creator-sdk.rigs-player-0.1.11.tgz`.
 - **Install package from disk** and pick `package.json` in this folder.
 - **Install package from git URL** with `https://github.com/SideQuestVR/rigs-splat.git?path=/packages/RigsPlayer#main`. The repository is private, so Git on this PC needs access to it.
 
@@ -57,6 +57,7 @@ public class ShowScan : MonoBehaviour
 | `Speed`, `Loop` | 1, on | At once |
 | `Quality` | `Auto` | At once. `Auto` follows the clip, the platform and the frame rate. `Fixed` uses `VisibleBudget`. |
 | `VisibleBudget` | 50,000 | At once, from 25,000 to 400,000. On mobile a curve movie reopens when you raise it above what was loaded. |
+| `Importance` | 1 | At once, from 0.1 to 10. For scenes with several players, see below. |
 | `DetailPriority` | `Balanced` | At once. `Range` refines further away, `Fov` towards the edges of the view. Spatial scans only. |
 | `AdaptiveResolution` | On | At once. See below. |
 | `LoadFineDetail` | On | Reopens surface clips and still scans. Desktop only. Spatial scans always stream full detail. |
@@ -66,6 +67,25 @@ public class ShowScan : MonoBehaviour
 Read-only: `Collider`, `Ready`, `Playing`, `Frame`, `FrameCount`, `FramesPerSecond`, `Bounds`, `ResidentPages` and `NetworkBytes`.
 
 `AdaptiveResolution` lowers the **render scale of your URP asset** on mobile while a clip is open, so it affects the whole view. For spatial scans it also turns foveated rendering up. The old values return when the clip closes. Turn it off if your app controls resolution itself. Desktop render scale is never changed.
+
+## Several scans in one scene
+
+Add one **RIGS Player** per scan. As soon as two are open they work together:
+
+- **One budget.** All players together draw up to `RigsScene.Budget` splats: 62,500 on mobile and 400,000 on desktop, unless you set it. Size on screen decides who gets how many. Raise `Importance` on an object that people should look at.
+- **Less detail far away.** Still scans and movies that are small on screen need few splats, and an object under about two pixels is left out.
+- **Correct overlap.** Splats of all scans are sorted together, so an object can stand behind a wall of a scanned world, or inside it.
+- **Hidden objects cost nothing** when the scene has baked occlusion culling (**Window → Rendering → Occlusion Culling**) and the camera uses it. Spatial scans are never hidden this way.
+- **Opening** goes two at a time, the largest and most important ones first.
+
+```csharp
+RigsScene.Budget = 50000;   // 0 returns to the platform default
+statue.Importance = 3;
+```
+
+Limits: up to 64 scans in view at once. A large spatial scan and an animated surface have a smallest size they cannot go below, so the total can go over the budget for a moment. Every player loads its own copy of its file, also when two show the same one. Still scans use up to twice the memory they use alone.
+
+The speed of this on Quest 2 has not been measured yet.
 
 ## Archives
 

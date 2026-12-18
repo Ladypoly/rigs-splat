@@ -7,12 +7,12 @@ namespace RigsV6
     internal sealed class RigsShaders : ScriptableObject
     {
         public ComputeShader select,movie;
-        public Shader splat;
+        public Shader splat,scene;
         static RigsShaders shared;
         internal static RigsShaders Shared{
             get{
                 if(!shared)shared=Resources.Load<RigsShaders>("RigsShaders");
-                if(!shared||!shared.select||!shared.movie||!shared.splat)throw new InvalidOperationException("The RIGS Player package is incomplete. Reimport it.");
+                if(!shared||!shared.select||!shared.movie||!shared.splat||!shared.scene)throw new InvalidOperationException("The RIGS Player package is incomplete. Reimport it.");
                 return shared;
             }
         }

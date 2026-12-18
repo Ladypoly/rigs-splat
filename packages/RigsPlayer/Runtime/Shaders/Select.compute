@@ -11,6 +11,8 @@
 #pragma kernel Histogram
 #pragma kernel Prefix
 #pragma kernel Scatter
+#pragma kernel Finish
+#pragma multi_compile_local _ RIGS_SCENE
 #pragma target 5.0
 
 // Cost bins are in coverage order, then descending projected radius.
@@ -25,7 +27,21 @@ float4 _Density; // left focal, right focal, minimum density, inverse model scal
 float4x4 _VP0,_VP1;
 float4 _Depth0,_Depth1,_Sort;
 float4 _Padding;
+uint _DepthBits;
 
+#if defined(RIGS_SCENE)
+// Several players write one list. _Total counts the splats of the players whose cut is made on the GPU. They come
+// first. The others start _First splats further on, which the CPU knows. Row ids carry the player in their top byte.
+RWStructuredBuffer<uint> _Total;
+uint _Slot,_First,_Chosen,_CutStart;
+float _WorldScale;
+uint rowId(uint dst){return dst|(_Slot<<24);}
+// One order for all players: distance from the viewer in world units.
+uint worldKey(float depth){
+    float bins=_DepthBits==20?1048576.:32768.;
+    return (uint)clamp(bins-1.-log2(1.+_WorldScale*depth)*(bins*.125),0.,bins-1.);
+}
+#endif
 uint cost(uint4 c,uint tier){
     uint shift=(clamp(tier,1u,4u)-1u)*8u;
     uint proxies=(c.x>>shift)&255u;
@@ -110,13 +126,23 @@ void Offsets(uint tid:SV_GroupIndex){
         row.w=sum;sum+=row.z;_Cut[j]=row;
     }
     uint start=scan(tid,sum);
+    #if defined(RIGS_SCENE)
+    uint base=_Total[0];
+    AllMemoryBarrierWithGroupSync();
+    #else
+    uint base=0;
+    #endif
     for(uint k=begin;k<end;k++){
-        uint4 row=_Cut[k];row.w+=start;_Cut[k]=row;
+        uint4 row=_Cut[k];row.w+=base+start;_Cut[k]=row;
     }
     if(tid==127){
         uint n=min(start+sum,_Limit);
+        #if defined(RIGS_SCENE)
+        _Total[0]=base+n;
+        #else
         _Bins[259]=n;
         _Args[0]=6;_Args[1]=n*_Copies;_Args[2]=0;_Args[3]=0;
+        #endif
     }
 }
 
@@ -133,6 +159,21 @@ float3 rgb(uint offset,uint k){
     float3 a=float3(octet(offset,i),octet(offset,i+1),octet(offset,i+2))/255.;
     return a*a;
 }
+#if defined(RIGS_SCENE)
+// The draw has no probe, so the colour is worked out here, for the point between the eyes.
+Texture2DArray<float4> _Probe;
+SamplerState sampler_Probe;
+float4 _Viewer;
+float3 probed(Splat s,float3 n,float3 dir){
+    float3 ray=reflect(dir,n);
+    float2 st=float2(atan2(ray.y,ray.x)/6.28318530718,asin(clamp(ray.z,-1.,1.))/3.14159265359)+.5;
+    float bin=clamp((-dot(n,dir)-.2)*5.,0.,4.);
+    float index=s.major.w*5.+floor(bin);
+    float3 a=_Probe.SampleLevel(sampler_Probe,float3(st,index),0).rgb;
+    float3 b=_Probe.SampleLevel(sampler_Probe,float3(st,min(index+1.,s.major.w*5.+4.)),0).rgb;
+    return saturate(s.color.rgb+6.*s.minor.w*lerp(a*a,b*b,frac(bin)));
+}
+#endif
 float3 unit(float3 v){return v*rsqrt(max(dot(v,v),1e-24));}
 void vertex(uint id,out float3 p,out float3 n){
     uint2 v=_Pose[id];
@@ -149,7 +190,9 @@ void Expand(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
     uint tier=row.y,first=tier==5?c.z:(tier==2?c.y:g*64);
     for(uint i=lane;i<row.z;i+=64){
         uint dst=row.w+i;
+        #if !defined(RIGS_SCENE)
         if(dst>=_Limit)continue;
+        #endif
         uint d=(first+i)*9;
         uint a=_Records[d],b=_Records[d+1];
         float3 v0,v1,v2,n0,n1,n2;
@@ -170,9 +213,16 @@ void Expand(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
         s.major=float4(t*(r*octet(d,29)/128.),octet(d,9));
         s.minor=float4(cross(n,t)*(r*octet(d,30)/128.),octet(d,10)/128.);
         s.color=float4(lerp(rgb(d,(uint)_Keys.x),rgb(d,(uint)_Keys.y),_Keys.z),octet(d,32)/255.);
+        #if defined(RIGS_SCENE)
+        s.color.rgb=probed(s,unit(cross(s.major.xyz,s.minor.xyz)),unit(p-_Viewer.xyz));
+        s.minor.w=0; // a probe index of zero or more in major.w tells the draw that the colour is linear
+        _Rows[dst]=s;
+        _OutKeys[dst]=uint2(worldKey(length(p-_Viewer.xyz)),rowId(dst));
+        #else
         _Rows[dst]=s;
         uint key=(uint)clamp(4096.-dot(_Sort,float4(p,1)),0.,8191.);
         _OutKeys[dst]=uint2(key,dst);
+        #endif
     }
 }
 
@@ -182,7 +232,6 @@ StructuredBuffer<uint2> _InKeys;
 RWStructuredBuffer<uint> _Hist;
 groupshared uint maskBits[128];
 groupshared uint digits[32];
-uint _DepthBits;
 float _Stagger;
 uint radix(){return _DepthBits>13||_Shift==8?32u:16u;}
 [numthreads(128,1,1)]
@@ -227,7 +276,10 @@ void Scatter(uint id:SV_DispatchThreadID,uint tid:SV_GroupIndex,uint3 g:SV_Group
 // Static Gaussian tiers are independently fitted. The same compacted cut and
 // sort are shared by both eyes. A smaller override thins the tier uniformly.
 uint _Count,_Rest;
-float4 _Viewer,_LightEye;
+#if !defined(RIGS_SCENE)
+float4 _Viewer;
+#endif
+float4 _LightEye;
 uint _Motion,_NoGpuCull,_Indexed;
 uint prefixCount(uint i){
     if(_Limit>=_Count)return i;
@@ -272,7 +324,11 @@ float3 shColor(uint d,float3 dir){
 [numthreads(64,1,1)]
 void StaticExpand(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
     uint g=group.x;
+    #if defined(RIGS_SCENE)
+    uint4 row=_Cut[g+_CutStart];
+    #else
     uint4 row=_Cut[g];
+    #endif
     if(lane>=row.z)return;
     uint index=row.y>=2?(row.x&0x0fffffffu)+lane:g*64+((lane*2+1)*min(64u,_Count-g*64))/(row.z*2);
     uint d=index*(9+(_Rest+1)/2);
@@ -294,6 +350,11 @@ void StaticExpand(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
     }
     s.color=float4(shColor(d,unit(p-_LightEye.xyz)),halfAt(d,13));
     uint dst=row.w+lane;
+    #if defined(RIGS_SCENE)
+    if(_Chosen!=0)dst+=_Total[0]+_First;
+    _Rows[dst]=s;
+    _OutKeys[dst]=uint2(worldKey(length(p-_Viewer.xyz)),rowId(dst));
+    #else
     if(dst>=_Limit)return;
     _Rows[dst]=s;
     // Radial keys keep the order of overlapping splats fixed on pure rotation.
@@ -307,6 +368,7 @@ void StaticExpand(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
         key=_Motion!=0?8191.-log2(1.+length(p-_Viewer.xyz))*1080.:4096.-dot(_Sort,float4(p,1));
         _OutKeys[dst]=uint2((uint)clamp(key,0.,8191.),dst);
     }
+    #endif
 }
 
 
@@ -321,18 +383,37 @@ void SpatialCut(uint tid:SV_GroupIndex){
         _Cut[i]=uint4(map.x,map.w==0?2u:map.w,n,sum);sum+=n;
     }
     uint start=scan(tid,sum);
+    #if defined(RIGS_SCENE)
+    uint base=_Total[0];
+    AllMemoryBarrierWithGroupSync();
+    #else
+    uint base=0;
+    #endif
     for(uint j=begin;j<end;j++){
         uint4 row=_Cut[j];
-        row.w=min(_Limit,start+row.w);row.z=min(row.z,_Limit-row.w);
+        row.w=min(_Limit,start+row.w);row.z=min(row.z,_Limit-row.w);row.w+=base;
         _Cut[j]=row;
     }
     if(tid==127){
+        #if defined(RIGS_SCENE)
+        _Total[0]=base+min(_Limit,start+sum);
+        #else
         _Bins[259]=min(_Limit,start+sum);
         _Args[0]=6;_Args[1]=_Bins[259]*_Copies;_Args[2]=0;_Args[3]=0;
         if(_Indexed!=0){
             _Args[4]=6*_Bins[259];_Args[5]=_Copies;_Args[6]=0;_Args[7]=0;_Args[8]=0;
         }
+        #endif
     }
+}
+// Closes the list of a scene.
+[numthreads(1,1,1)]
+void Finish(){
+    #if defined(RIGS_SCENE)
+    uint n=min(_Total[0]+_First,_Limit);
+    _Bins[259]=n;
+    _Args[0]=6*n;_Args[1]=_Copies;_Args[2]=0;_Args[3]=0;_Args[4]=0;
+    #endif
 }
 
 
@@ -340,24 +421,35 @@ void SpatialCut(uint tid:SV_GroupIndex){
 [numthreads(128,1,1)]
 void MovieExpand(uint id:SV_DispatchThreadID){
     uint n=min(_Count,_Limit);
+    #if !defined(RIGS_SCENE)
     if(id==0){
         _Bins[259]=n;
         _Args[0]=6;_Args[1]=n*_Copies;_Args[2]=0;_Args[3]=0;
         _Args[4]=6*n;_Args[5]=_Copies;_Args[6]=0;_Args[7]=0;_Args[8]=0;
     }
+    #endif
     if(id>=n)return;
     uint d=3*((id*_Count)/n);
     uint xy=_Records[d],zr=_Records[d+1],rgba=_Records[d+2];
     float3 p=float3(xy&65535,xy>>16,zr&65535)/21845.-1.5;
     float r=clamp(f16tof32(zr>>16),.00001,.012);
+    #if defined(RIGS_SCENE)
+    r*=sqrt((float)_Count/n); // a small share keeps its cover
+    #endif
     Splat s;
     s.pos=float4(p,r);
     s.major=float4(r,0,0,-1);
     s.minor=float4(0,r,0,0);
     s.color=float4(rgba&255,(rgba>>8)&255,(rgba>>16)&255,rgba>>24)/255.;
+    #if defined(RIGS_SCENE)
+    uint dst=_Total[0]+_First+id;
+    _Rows[dst]=s;
+    _OutKeys[dst]=uint2(worldKey(length(p-_Viewer.xyz)),rowId(dst));
+    #else
     _Rows[id]=s;
     float key=8191.-log2(1.+length(p-_Viewer.xyz))*3000.;
     _OutKeys[id]=uint2((uint)clamp(key,0.,8191.),id);
+    #endif
 }
 
 
