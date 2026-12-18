@@ -2,7 +2,7 @@
 
 While walking through Church, sharp detail arrived up to 4.5 seconds late. The player now loads it within 0.11 seconds on the same PC walk. On Quest 2 the longest backlog on the test route fell from 1.2 to 0.06 seconds at the same 71.8 fps. The scan files are unchanged.
 
-**Status:** player 0.1.8, measured on PC and Quest 2 on 18 December 2026. Nobody has looked at it in the headset yet.
+**Status:** player 0.1.8, measured on PC and Quest 2 on 18 December 2026. A first try in the headset was judged pretty good already. Player 0.1.10 adds the [second round](#second-round-player-0110), measured on PC only so far.
 
 ## Causes
 
@@ -61,7 +61,28 @@ Four automatic routes of 25 seconds with the headset lying still, in the order o
 
 The small rise in GPU time fits the extra detail on display. The two slow frames came up in one of the two new runs only. The route has no long walk, so the walk above is PC only.
 
-## Sharpness and other scans
+## Second round, player 0.1.10
+
+With loading fast, what was left was loaded detail waiting for room: the splat budget was full, so a new chunk had to wait for other fades to end. While some waits, the next plans now leave up to 4,000 splats of the budget to the fades, and take them back in steps. A head at rest gets the whole budget at once.
+
+Choosing what to load also takes less time, with identical choices (all 6,132 logged frames match). It no longer holds the lock that the reading thread needs.
+
+PC, Church, same routes as above:
+
+| Measure | Walk 0.1.8 | Walk 0.1.10 | Device route 0.1.8 | Device route 0.1.10 |
+| --- | ---: | ---: | ---: | ---: |
+| Wanted detail not on display | 3.9% | 2.7% | 1.0% | 0.7% |
+| Wait until displayed, median (frames) | 3 | 3 | 3 | 1 |
+| Wait until displayed, 95th percentile | 15 | 17 | 15 | 15 |
+| Wait until displayed, longest | 57 | 42 | 69 | 48 |
+| Main thread, 95th percentile (ms, Unity editor) | 7.5 | 5.7 | 7.5 | 5.4 |
+| Pixels changing by over 5 levels | 154 | 134 | 1,793 | 1,794 |
+
+The three sets of quick turns are mixed: wanted detail not on display went from 1.03, 0.88 and 1.06% to 0.82, 0.85 and 1.03%. Pixels jumping by over 20 levels went from 55, 34 and 0 to 33, 56 and 0 per frame.
+
+Edge contrast at rest is unchanged on Church, Haus and Lioness. While moving it went from 71.5 to 71.6% on Church, 62.7 to 62.2% on Haus and 70.2 to 70.4% on Lioness.
+
+## Sharpness and other scans, player 0.1.8
 
 Edge contrast compared with the full scan:
 
