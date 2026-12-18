@@ -211,7 +211,9 @@ namespace RigsV6
         void StopControl(){resolution?.Dispose();resolution=null;auto=null;PipelineScale.Release(this);}
         void Fail(Exception e){
             Release();
-            Debug.LogException(e,this);
+            // An error, not an exception: a missing file or a broken stream is a problem with the content, and an app
+            // may treat logged exceptions as its own faults.
+            Debug.LogError("RIGS cannot play this clip: "+e,this);
             Failed?.Invoke(e);
         }
         void Update(){

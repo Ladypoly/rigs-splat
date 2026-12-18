@@ -146,20 +146,20 @@ namespace RigsV6.Tests
             Assert.AreEqual(2,player.network.Slots);
         }
         [UnityTest] public IEnumerator FailuresAreReported(){
-            LogAssert.Expect(LogType.Exception,new Regex("FileNotFoundException|DirectoryNotFoundException"));
+            LogAssert.Expect(LogType.Error,new Regex("FileNotFoundException|DirectoryNotFoundException"));
             player.Load(Path.Combine(folder,"missing.rigs"));
             yield return Until(()=>failure!=null,"missing file");
             Assert.IsFalse(player.Ready);
 
             failure=null;
             var broken=TestArchives.Frames();broken[20]^=1;
-            LogAssert.Expect(LogType.Exception,new Regex("InvalidDataException"));
+            LogAssert.Expect(LogType.Error,new Regex("InvalidDataException"));
             player.Load(Save(broken,"broken.rigs"));
             yield return Until(()=>failure!=null,"corrupt header");
             Assert.IsInstanceOf<InvalidDataException>(failure);
 
             failure=null;
-            LogAssert.Expect(LogType.Exception,new Regex("Use HTTPS or a loopback"));
+            LogAssert.Expect(LogType.Error,new Regex("Use HTTPS or a loopback"));
             player.Load("http://example.com/clip.rigs");
             yield return Until(()=>failure!=null,"plain HTTP");
 

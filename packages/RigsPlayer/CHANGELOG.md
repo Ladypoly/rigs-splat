@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.4
+
+- On Quest the splats no longer break URP's single native render pass. The selection and sort is recorded before the camera draws anything, and the draw declares foveation and multiview render regions as URP's own passes do. A compute pass between the opaque and transparent passes, or a draw with other foveation, ends the native render pass, and with a memoryless MSAA target the picture drawn so far is lost.
+- A clip that fails is logged as an error, not an exception, so an app that treats logged exceptions as its own faults doesn't report a bad file or a dead stream as one. `Failed` still carries the exception.
+
 ## 0.1.3
 
 - The converter preview now needs RIGS Converter 1.3.1 or newer, whose package name is `com.sidequest.creator-sdk.rigs-converter`.
