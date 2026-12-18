@@ -139,8 +139,10 @@ namespace RigsV6
 
         internal static void DefaultSpatial(SpatialCache pages){pages.EnableResidency();pages.EnableFlow();}
         internal static void DefaultGpu(RigsGpu gpu){
-            // Movies and scans use the compact footprint. Surface clips keep their full one.
-            if(gpu.clip.IsStatic)gpu.Compact();
+            // The compact footprint cuts off faint tails to save fill rate, which shows as straight edges on
+            // large splats. Surface clips and still scans with fine detail, a desktop setting, keep the full one.
+            var d=gpu.clip;
+            if(d.Movie||d.spatial!=null||d.IsStatic&&!d.dense)gpu.Compact();
             gpu.SetMotion(true);gpu.Focus(true);
         }
         // Splat limit for the next draw. Spatial scans report their own current target.
