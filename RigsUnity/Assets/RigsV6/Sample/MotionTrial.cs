@@ -10,6 +10,7 @@ namespace RigsV6
         const int Warm=360,Frames=1800;
         struct Row {
             public double ms;
+            public int all;
             public int target,width,selected,original,load,evicted,entered,exited,changed,blended,missing,warm,hits,entries,ready;
         }
         readonly Row[] samples=new Row[Frames];
@@ -27,24 +28,27 @@ namespace RigsV6
             rot=Quaternion.Euler(-15.5f+7*Mathf.Sin(t*1.75f),15+yaw,0);
         }
         int n;
+        internal bool Hold; // keep the first pose while other clips still open
+        internal int Extra; // splats of the whole list, when several players share one
         double previous;
         public MotionTrial(string id){name=id;}
         public Matrix4x4 Pose(RigsGpu gpu,Matrix4x4 left,Matrix4x4 right,int width,Matrix4x4 normal){
             if(n>Warm+Frames)return normal;
+            if(Hold)n=0;
             double now=Time.realtimeSinceStartupAsDouble;
             if(n==Warm)Debug.Log("Haus route begin "+name);
             if(n>Warm){
                 var p=gpu.clip.spatial;
-                samples[n-Warm-1]=new Row{ms=1000*(now-previous),target=p.TierBudget,width=width,selected=p.Selected,original=p.Original,load=p.Loads,
+                samples[n-Warm-1]=new Row{ms=1000*(now-previous),all=Extra,target=p.TierBudget,width=width,selected=p.Selected,original=p.Original,load=p.Loads,
                     evicted=p.Evictions,entered=p.Entered,exited=p.Exited,changed=p.Switches,blended=p.Blends,missing=p.Missing,warm=p.OffscreenLoads,hits=p.PrefetchHits,entries=p.DetailEntries,ready=p.ReadyEntries};
             }
             previous=now;
             if(n==Warm+Frames){
                 n++;
-                var s=new StringBuilder("frame,ms,width,selected,original,loads,evictions,entered,exited,switches,blends,missing,target,offscreen,hits,detailEntries,readyEntries\n");
+                var s=new StringBuilder("frame,ms,width,selected,original,loads,evictions,entered,exited,switches,blends,missing,target,offscreen,hits,detailEntries,readyEntries,all\n");
                 for(int i=0;i<Frames;i++){
                     var r=samples[i];
-                    s.AppendLine(FormattableString.Invariant($"{i},{r.ms:F4},{r.width},{r.selected},{r.original},{r.load},{r.evicted},{r.entered},{r.exited},{r.changed},{r.blended},{r.missing},{r.target},{r.warm},{r.hits},{r.entries},{r.ready}"));
+                    s.AppendLine(FormattableString.Invariant($"{i},{r.ms:F4},{r.width},{r.selected},{r.original},{r.load},{r.evicted},{r.entered},{r.exited},{r.changed},{r.blended},{r.missing},{r.target},{r.warm},{r.hits},{r.entries},{r.ready},{r.all}"));
                 }
                 File.WriteAllText(Path.Combine(Application.persistentDataPath,name+".csv"),s.ToString());
                 Debug.Log("Haus route complete "+name);

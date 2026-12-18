@@ -138,7 +138,7 @@ namespace RigsV6
         int frame,openSlots;
         double clock;
         bool openFine;
-        (RigsQuality,bool,int) applied;
+        (RigsQuality,bool,int,bool) applied;
 
         // Hooks for the RigsUnity test app. The defaults are what the package ships.
         internal int Simulation; // delays network ranges
@@ -215,15 +215,17 @@ namespace RigsV6
             Debug.Log($"RIGS stream ready initial={network.InitialBytes} gpu={gpu.BufferBytes} slots={network.Slots} local={network.Source.Local} http={network.Source.Requests}");
 #endif
         }
+        // A still scan beside others. It must not make the whole view coarser than a world on its own does.
+        bool Prop=>RigsScene.Shared&&gpu.clip.IsStatic&&gpu.clip.spatial==null;
         // Pick the controllers for this clip and the current settings.
         void Control(){
             StopControl();
-            applied=(quality,adaptiveResolution,visibleBudget);
+            applied=(quality,adaptiveResolution,visibleBudget,Prop);
             if(held)return;
             var d=gpu.clip;
             bool mobile=Application.isMobilePlatform,scale=mobile&&adaptiveResolution,still=d.IsStatic&&!d.Movie;
             if(d.spatial?.Adaptive==true)resolution=new AdaptiveResolution(this,scale);
-            else if(still){if(scale&&d.spatial==null)PipelineScale.Claim(this,.42f);}
+            else if(still){if(scale&&d.spatial==null)PipelineScale.Claim(this,Prop?global::RigsV6.AdaptiveResolution.Scale:.42f);}
             else{
                 var steps=AutoQuality.Build(d.Movie,d.animated!=null&&quality==RigsQuality.Auto,scale,visibleBudget,out int start);
                 if(mobile&&steps.Length>1)auto=new AutoQuality(this,steps,start,scale);
@@ -256,7 +258,7 @@ namespace RigsV6
             }
             if(Stale()){Open(frame);return;}
             if(RigsScene.Shared){gpu.MakeLevels();gpu.TakeLevels();}
-            if(applied!=(quality,adaptiveResolution,visibleBudget))Control();
+            if(applied!=(quality,adaptiveResolution,visibleBudget,Prop))Control();
             Solid();
             var pages=gpu.clip.spatial;
             if(pages!=null){

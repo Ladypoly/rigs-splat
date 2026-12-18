@@ -7,6 +7,7 @@
 - New: `RigsScene.Budget`, the splats that all players draw together, and `Importance` on the player, its weight when they divide them.
 - Objects behind level geometry are skipped in scenes with baked occlusion culling.
 - With many players, clips open two at a time, the largest and most important ones first.
+- On mobile, a still scan beside other players no longer lowers the render scale further than a spatial scan does.
 
 ## 0.1.10
 
