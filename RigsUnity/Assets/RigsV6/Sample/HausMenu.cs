@@ -42,7 +42,6 @@ namespace RigsV6
         PerchViewer viewer;
         RigsPlayer p;
         Font font,label;
-        Texture2D logo;
         GameObject root;
         Mesh mesh;
         Material mat;
@@ -66,14 +65,13 @@ namespace RigsV6
             if(HausCompare.Mode()=="menucheck")StartCoroutine(Check());
         }
         void Build(){
-            font=AltTheme.Text();label=AltTheme.Label();logo=AltTheme.Logo();
+            font=AltTheme.Text();label=AltTheme.Label();
             root=new GameObject("RIGS settings",typeof(MeshFilter),typeof(MeshRenderer));
             root.SetActive(false);
             root.transform.localScale=Vector3.one*.00125f;
             mesh=new Mesh{name="RIGS panel"};mesh.MarkDynamic();
             root.GetComponent<MeshFilter>().sharedMesh=mesh;
             mat=new Material(Resources.Load<Shader>("HausPanel"));
-            if(logo)mat.SetTexture("_LogoTex",logo);
             var renderer=root.GetComponent<MeshRenderer>();
             renderer.sharedMaterial=mat;renderer.sortingOrder=250;
             renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -89,11 +87,6 @@ namespace RigsV6
         }
         void Quad(float x,float y,float right,float top,Color32 ink)=>
             Quad(new Vector2(x,y),new Vector2(x,top),new Vector2(right,top),new Vector2(right,y),ink);
-        void Picture(float x,float y,float right,float top){
-            Quad(x,y,right,top,AltTheme.Porcelain);
-            uv.Add(new Vector4(0,0,2));uv.Add(new Vector4(0,1,2));uv.Add(new Vector4(1,1,2));uv.Add(new Vector4(1,0,2));
-            for(int i=0;i<4;i++)box.Add(Vector4.zero);
-        }
         // Rounded shape around a line from a to b. The shader draws the corners and an optional outline.
         void Shape(Vector2 a,Vector2 b,float half,float radius,Color32 ink,float outline=0){
             Vector2 mid=(a+b)*.5f,along=b-a;
@@ -103,7 +96,7 @@ namespace RigsV6
             float w=length+1.5f,h=half+1.5f; // room for a smooth edge
             Quad(mid-along*w-up*h,mid-along*w+up*h,mid+along*w+up*h,mid+along*w-up*h,ink);
             for(int i=0;i<4;i++){
-                uv.Add(new Vector4(radius,outline,3));
+                uv.Add(new Vector4(radius,outline,2));
                 box.Add(new Vector4(i<2?-w:w,i==0||i==3?-h:h,length,half));
             }
         }
@@ -172,10 +165,6 @@ namespace RigsV6
             Write("Point, then pinch or trigger",-372,299,23,AltTheme.Grey,0,true);
             float end=Write("RIGS splats",-374,254,42,AltTheme.Porcelain);
             Write(".",end,254,42,AltTheme.Teal);
-            if(logo){
-                float wide=252,tall=wide*logo.height/logo.width;
-                Picture(372-wide,272-tall*.5f,372,272+tall*.5f);
-            }
             const float half=HausPointer.RowHalf;
             for(int i=0;i<Fields.Length;i++){
                 float h=HausPointer.RowY(i);

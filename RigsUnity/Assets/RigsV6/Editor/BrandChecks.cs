@@ -15,7 +15,7 @@ namespace RigsV6.Editor
             CheckPointer();
             Directory.CreateDirectory(dir);
             Require(AltTheme.Text().name.StartsWith("Varela"),"menu text font");
-            Debug.Log($"RIGS brand label={AltTheme.Label().name} logo={(AltTheme.Logo()?"supplied":"none")}");
+            Debug.Log($"RIGS brand label={AltTheme.Label().name}");
             var host=new GameObject("Brand menu");host.SetActive(false);
             GameObject panel=null;
             try{
