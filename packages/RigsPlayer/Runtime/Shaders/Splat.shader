@@ -102,8 +102,16 @@ Shader "RigsV6/Surface"
        s.color.w*=sqrt(before)/max(1e-6,x*z);
      #endif
      float extent=max(x,length(float2(y,z)))/min(_ScreenSizeRigs.x,_ScreenSizeRigs.y);
-     if(extent>=.15)return o;
-     float fade=smoothstep(nearLimit,1.5*nearLimit,p.w)*(1.-smoothstep(.085,.15,extent));
+     float stretched=extent;
+     if(_Flow>0){
+       // Perspective stretches a splat towards the edge of the view, so large sky splats would
+       // fade in and out as the head turns. Distant ones are limited by their angular size.
+       float range=length(s.pos.xyz-cam.xyz);
+       float angular=max(sigma,s.pos.w)/range*.5*_ScreenSizeRigs.y*length(vp[1].xyz)/length(vp[3].xyz)/min(_ScreenSizeRigs.x,_ScreenSizeRigs.y);
+       extent=lerp(extent,min(extent,angular),smoothstep(8.,12.,range));
+     }
+     if(extent>=.15||stretched>=.6)return o;
+     float fade=smoothstep(nearLimit,1.5*nearLimit,p.w)*(1.-smoothstep(.085,.15,extent))*(1.-smoothstep(.4,.6,stretched));
      // Two triangles per Gaussian. The same sorted ID is used by both eyes.
      #if defined(RIGS_INDEXED)
        uint corner=input.id&3;

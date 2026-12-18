@@ -28,6 +28,66 @@ namespace RigsV6.Editor
             rot=rot*Quaternion.Euler(pitch,yaw,0);
             return Matrix4x4.Scale(Vector3.one*scale)*Matrix4x4.TRS(eye+rot*sway/scale,rot,new Vector3(1,1,-1)).inverse*Matrix4x4.Scale(new Vector3(1,-1,1));
         }
+        // Quick turns of the head from a resting cut. Writes half-size brightness and distance images.
+        // far_turns.py turns every image back to the one before it, so anything left over is flicker.
+        static Matrix4x4 Turning(string scene,int stop,float t){
+            bool church=scene=="Church";
+            MotionTrial.ScenePose(church,new[]{0,5.4f,13.6f}[stop],out var eye,out var rot);
+            float scale=church?.24f:1f;
+            float[] yaws={0,35,-20,40,-35,0},pitches={0,8,-6,14,5,0};
+            int leg=Mathf.Min((int)t,4);float u=Mathf.Clamp01((t-leg-.4f)/.45f);u=u*u*(3-2*u);
+            rot=rot*Quaternion.Euler(Mathf.Lerp(pitches[leg],pitches[leg+1],u),Mathf.Lerp(yaws[leg],yaws[leg+1],u),0);
+            return Matrix4x4.Scale(Vector3.one*scale)*Matrix4x4.TRS(eye,rot,new Vector3(1,1,-1)).inverse*Matrix4x4.Scale(new Vector3(1,-1,1));
+        }
+        public static void FarTurns(){
+            var tex=new Texture2D(750,824,TextureFormat.RGBA32,false);
+            foreach(var row in Environment.GetEnvironmentVariable("RIGS_CASES").Split(';')){
+                var c=row.Split('|');
+                for(int stop=0;stop<3;stop++){
+                    using var rig=new Rig(c[2],DetailPriority.Balanced);
+                    string name=$"../outputs/Refine/unity/turn-{c[0]}-{stop}";
+                    using var raw=new BinaryWriter(File.Create(name+".bin"));
+                    using var log=new StreamWriter(name+".csv");
+                    log.WriteLine("frame,target,selected,near,far,switches,interrupted,ms,m00,m01,m02,m10,m11,m12,m20,m21,m22");
+                    void Write(){
+                        var old=RenderTexture.active;Graphics.SetRenderTarget(rig.rt,0,CubemapFace.Unknown,0);
+                        tex.ReadPixels(new Rect(0,0,750,824),0,0);tex.Apply();RenderTexture.active=old;
+                        var a=tex.GetRawTextureData();var b=new byte[375*412];
+                        for(int y=0;y<412;y++)for(int x=0;x<375;x++){
+                            int s=0;for(int j=0;j<2;j++)for(int i=0;i<2;i++){int k=4*((2*y+j)*750+2*x+i);s+=77*a[k]+150*a[k+1]+29*a[k+2];}
+                            b[y*375+x]=(byte)(s>>10);
+                        }
+                        raw.Write(b);
+                    }
+                    for(int frame=-420;frame<360;frame++){
+                        var model=Turning(c[1],stop,Mathf.Max(0,frame)/72f);
+                        var projection=GL.GetGPUProjectionMatrix(Matrix4x4.Perspective(90f,750f/824,.01f,10000),true);
+                        RigsGpu.View Eye(float sign)=>new RigsGpu.View(model,Matrix4x4.Translate(Vector3.left*(sign*.032f)),projection,750,824);
+                        var r=new RigsGpu.Request{left=Eye(-1),right=Eye(1),instanced=true,limit=50000,width=750,height=824};
+                        double ms=rig.Step(r);
+                        if(frame<0)continue;
+                        Write();
+                        Shader.SetGlobalFloat("_FarView",1);
+                        using(var cmd=new CommandBuffer()){
+                            cmd.SetRenderTarget(rig.rt,0,CubemapFace.Unknown,-1);cmd.ClearRenderTarget(true,true,Color.clear);
+                            cmd.EnableShaderKeyword("STEREO_INSTANCING_ON");
+                            rig.gpu.Draw(CommandBufferHelpers.GetRasterCommandBuffer(cmd),r);
+                            cmd.DisableShaderKeyword("STEREO_INSTANCING_ON");cmd.SetInstanceMultiplier(1);
+                            Graphics.ExecuteCommandBuffer(cmd);
+                        }
+                        Shader.SetGlobalFloat("_FarView",0);Write();
+                        // Splats on display within and past the limit of the distant cells.
+                        var eye=(Vector3)((r.left.camera+r.right.camera)*.5f);int near=0,away=0;
+                        rig.p.Describe(eye,((Vector3)r.left.depth).normalized,(d,a,level,n)=>{if(d>10)away+=n;else near+=n;});
+                        var m=model;
+                        log.WriteLine(FormattableString.Invariant($"{frame},{rig.p.TierBudget},{rig.p.Selected},{near},{away},{rig.p.Switches},{rig.p.Interrupted},{ms:F3},{m.m00},{m.m01},{m.m02},{m.m10},{m.m11},{m.m12},{m.m20},{m.m21},{m.m22}"));
+                    }
+                    Debug.Log($"RIGS far turns {c[0]} {stop} peak={rig.p.Peak} interrupted={rig.p.Interrupted}");
+                }
+            }
+            UnityEngine.Object.DestroyImmediate(tex);
+            Debug.Log("RIGS far turns finished");
+        }
         public static void FarFlicker(){
             string name="../outputs/Refine/unity/"+(Environment.GetEnvironmentVariable("RIGS_LOG")??"far");
             using var log=new StreamWriter(name+".csv"){AutoFlush=true};

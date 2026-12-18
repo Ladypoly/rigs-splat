@@ -31,6 +31,9 @@ namespace RigsV6
         readonly bool[] distant;
         readonly int[] steady;
         bool far; // any distant cell in view
+        // Plans run every few frames. Cells that a turn brings into view until the next one enter early.
+        const float LeadFrames=7,MaxLead=25;
+        Quaternion spin=Quaternion.identity; // head turn per frame
         readonly bool[] busy;
         readonly int[][] slots;
         readonly uint[] map;
@@ -305,6 +308,8 @@ namespace RigsV6
                 float dt=Clock-lastTime;
                 // Use angular velocity in radians/s and translation in tracking metres/s.
                 float turn=(gaze-prevGaze).magnitude/Mathf.Max(.001f,dt);
+                spin=prevGaze==Vector3.zero||dt<=0||dt>.2f?Quaternion.identity:
+                    Quaternion.Slerp(spin,Quaternion.FromToRotation(prevGaze,gaze),.5f);
                 float travel=(eye-prevEye).magnitude*r.left.camera.w/Mathf.Max(.001f,dt);
                 bool late=dt>.0208f&&dt<.2f;
                 bool fast=turn>1.3f||travel>1.4f;
@@ -354,6 +359,12 @@ namespace RigsV6
                     for(int row=0;row<4;row++)centerView.SetRow(row,.5f*(r.left.vp.GetRow(row)+r.right.vp.GetRow(row)));
                     ProjectSurfaces(centerView);
                 }
+                spin.ToAngleAxis(out float lead,out var pole);
+                if(lead>180)lead-=360;
+                lead=Mathf.Clamp(lead*LeadFrames,-MaxLead,MaxLead);
+                bool ahead=Flow&&Adaptive&&Mathf.Abs(lead)>.5f;
+                var nextView=centerView;
+                if(ahead)nextView=centerView*Matrix4x4.Translate(eye)*Matrix4x4.Rotate(Quaternion.AngleAxis(-lead,pole))*Matrix4x4.Translate(-eye);
                 var turn=Vector3.ClampMagnitude(forward-priorForward,.25f);
                 priorForward=forward;
                 if(Near)Array.Clear(warm,0,warm.Length);
@@ -363,7 +374,8 @@ namespace RigsV6
                     // too much of the budget that way, and their finer levels reach less far.
                     distant[i]=Flow&&Adaptive&&(focus[i]-eye).sqrMagnitude>Far*Far;
                     var mid=distant[i]?wideCenters[i]:centers[i];var half=distant[i]?wideExtents[i]:extents[i];
-                    if(FreezeFrustum?planned[i]<0:!Visible(r.left.vp,mid,half,pad)&&!Visible(r.right.vp,mid,half,pad)){
+                    if(FreezeFrustum?planned[i]<0:!Visible(r.left.vp,mid,half,pad)&&!Visible(r.right.vp,mid,half,pad)
+                        &&!(ahead&&Visible(nextView,mid,half,pad))){
                         if(planned[i]>=0)Exited++;
                         desired[i]=-1;
                         // Outside BOTH eyes only. Rank the leading edge higher during a turn.

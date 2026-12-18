@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.7
+
+- Spatial scans: large distant splats, such as sky, no longer fade in and out near the edge of the view as the head turns.
+- During a turn, cells that are about to come into view enter early, so new parts of the scan do not appear late.
+
 ## 0.1.6
 
 - Archives can carry one collision mesh, made with **Make collider** in the browser converter. The player adds it as a single `MeshCollider` on a child object. `CreateCollider` turns that off and `Collider` returns the component. Older players still open these archives and ignore the mesh.

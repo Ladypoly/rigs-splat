@@ -2,7 +2,29 @@
 
 On Quest 2 the refitted Church only flickered on very far background elements. Two causes were found on PC and fixed in the player on 18 December 2026. The scan files are unchanged.
 
-**Status:** flicker measured on PC, speed measured on Quest 2. Nobody has judged the flicker in the headset yet.
+**Status:** the first fix was better in the headset, but the distance still flickered a little when the head moved. A second fix is measured on PC and installed on Quest 2. Its speed and look in the headset have not been checked yet.
+
+## Second fix: head turns
+
+The first check compared two selections of splats at the same pose, so it could not see anything that depends on the pose itself. Two more causes showed up when each image was turned back to the one before it.
+
+1. **Size limit of large splats.** The shader fades out splats that cover over 8.5 to 15% of the picture. Perspective stretches a splat towards the edge of the view, so large sky splats faded out there and came back as the head turned. Past 8 to 12 scan units the limit now uses the angular size, which does not depend on where the head points.
+2. **Late entry.** The visible cells are planned every six frames. In a quick turn a strip at the leading edge stayed empty until the next plan. Cells that the turn will bring into view within seven frames now enter early.
+
+PC, five quick turns of 20 to 75 degrees in 0.45 seconds at three standing positions. Mean change per frame in brightness levels, after turning the image back and a light blur:
+
+| Distance in scan units | Church before | Church after | Haus before | Haus after |
+| --- | ---: | ---: | ---: | ---: |
+| Under 12 | 0.68 | 0.41 | 0.50 | 0.45 |
+| 12 to 30 | 0.96 | 0.44 | 0.85 | 0.74 |
+| 30 to 80 | 2.14 | 0.50 | 0.70 | 0.65 |
+| Over 80 | 0.54 | 0.23 | none | none |
+
+Sharpness changes by at most 0.4 points on all three scans. The cost is more overlap in the picture: 60.7 layers per pixel instead of 56.2 in Church, 51.2 instead of 50.1 in Haus, the same in Lioness. Early entry also cuts more fades short in Church (685 instead of 241 in this test), which is included in the numbers above.
+
+`RigsV6.Editor.Checks.FarTurns` renders the turns and `tests/far_turns.py` compares them. It needs the same debug line as below.
+
+The sections below describe the first fix.
 
 ## Causes
 
