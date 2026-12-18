@@ -66,7 +66,7 @@ For [Lioness](https://superspl.at/scene/7e4e9bcb) by Spenser Dickerson (CC Attri
 Install Node.js 22 and NumPy, then run the following from the repository root. Choose an output path that does not already exist.
 
 ```sh
-npm ci --prefix gs_import
+npm ci --prefix tools/gs_import
 python tools/gs_import/convert.py scene.ply scene.rigs
 python tools/gs_import/fixtures.py
 ```

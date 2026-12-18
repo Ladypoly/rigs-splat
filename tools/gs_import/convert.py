@@ -108,7 +108,7 @@ def bake(src,dest):
     src=Path(src);dest=Path(dest)
     before=inspect_input(src)
     check(dest.suffix.lower()=='.rigs' and not dest.exists(),'Choose a new .rigs output')
-    check(CLI.is_file(),'Run npm ci in gs_import first')
+    check(CLI.is_file(),'Run npm ci in tools/gs_import first')
     dest.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         tmp=Path(tmp);canonical=tmp/'source.ply'

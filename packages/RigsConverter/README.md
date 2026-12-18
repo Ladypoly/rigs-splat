@@ -43,6 +43,6 @@ job.Task.Wait();
 
 ## Rebuild the plugin file
 
-`python packages/RigsConverter/Build~/pack.py` refreshes the included scripts and SplatTransform from this repository and writes the `.tgz` to `outputs/Converter`. Run it after changing `tools/convert_mint.py`, `refine.py` or `refine_any.py`. It needs `npm ci --prefix gs_import` and Node.js 22.22.0 for Windows.
+`python packages/RigsConverter/Build~/pack.py` refreshes the included scripts and SplatTransform from this repository and writes the `.tgz` to `outputs/Converter`. Run it after changing `tools/convert_mint.py`, `refine.py` or `refine_any.py`. It needs `npm ci --prefix tools/gs_import` and Node.js 22.22.0 for Windows.
 
 Licences: Node.js, SplatTransform, SPZ and PlayCanvas in `Reader~`, the fonts in `Editor/Window/Fonts/OFL.txt`. The look follows the [AltVR branding](https://altvr.app/branding).
