@@ -61,7 +61,7 @@ namespace RigsV6
             player.transform.localScale=Vector3.one;
         }
         internal void ScaleBy(float ratio){
-            if(!placed||!player.Ready)return;
+            if(!placed)return;
             var t=player.transform;
             if(!player.Tree&&!player.Movie&&!player.ObjectScan)t.position=transform.position+ratio*(t.position-transform.position);
             t.localScale*=ratio;
@@ -138,7 +138,7 @@ namespace RigsV6
                 Debug.Log("RIGS Touch reset");
             }else if(panel&&!reset)grab.Update(this,panel);
         }
-        void HeadPose(){
+        internal void HeadPose(){
             if(!XRSettings.isDeviceActive)return;
             var head=InputDevices.GetDeviceAtXRNode(XRNode.Head);
             if(head.TryGetFeatureValue(UnityEngine.XR.CommonUsages.centerEyePosition,out var pos)&&

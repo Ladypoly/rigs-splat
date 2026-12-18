@@ -229,9 +229,7 @@ namespace RigsV6.Editor
                 }
                 Require((int)Field(menu,"priority")==0,"menu wraps");
                 Call("Adjust",-1);
-                Require(player.Priority==DetailPriority.Balanced,"menu changed before apply");
-                Call("Apply");
-                Require(player.Priority==DetailPriority.Fov&&rig.p.Priority==DetailPriority.Fov&&player.gpu==rig.gpu&&!player.MenuOpen,"menu apply without reload");
+                Require(player.Priority==DetailPriority.Fov&&rig.p.Priority==DetailPriority.Fov&&player.gpu==rig.gpu&&player.MenuOpen,"detail applies at once without reload");
                 player.gpu=null;
                 Debug.Log("RIGS priority menu passed");
             }finally{

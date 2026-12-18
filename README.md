@@ -33,7 +33,7 @@ The simulator renders both eyes at 750 × 824 with a shared selection and a 50,0
 
 ## Quest scene menu
 
-Open **RIGS** (`com.sidequest.rigs`). Choose **Scene**, **Source**, **Scale**, **Quality** and **Detail**, then apply. Walking and height changes reach 0.975 and 0.60 metres per second at full input. Physical head tracking, snap turns and two-hand manipulation retain their original response.
+Open **RIGS** (`com.sidequest.rigs`). Choose **Scene**, **Source**, **Scale**, **Quality** and **Detail**. Each change applies by itself, and Menu or B closes the menu. Walking and height changes reach 0.975 and 0.60 metres per second at full input. Physical head tracking, snap turns and two-hand manipulation retain their original response.
 
 | Scene | File on Quest | PC path under outputs |
 | --- | --- | --- |

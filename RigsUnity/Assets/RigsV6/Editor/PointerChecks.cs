@@ -16,7 +16,7 @@ namespace RigsV6.Editor
                 }
                 CheckPoint(338,y-edge-3,-1);
             }
-            CheckPoint(-190,-263,HausPointer.Cancel);CheckPoint(190,-263,HausPointer.Apply);CheckPoint(0,-218,-1);
+            CheckPoint(-190,-225,-1);CheckPoint(190,-225,-1);CheckPoint(0,-218,-1);
             CheckPoint(0,0,-1);CheckPoint(383,-218,-1);CheckPoint(-175,171,-1);
             var motion=new PerchMotion();
             Vector3 head=new Vector3(.1f,1.5f,-.2f),hand=new Vector3(.25f,1.1f,.2f);

@@ -53,13 +53,14 @@ namespace RigsV6
         readonly List<Color32> colors=new List<Color32>(1024);
         readonly List<int> indices=new List<int>(1536);
         static readonly string[] Fields={"Scene","Source","Scale","Quality","Detail"};
-        bool pressed,confirm,cancel,axisHeld,stream;
+        bool pressed,cancel,axisHeld,stream;
         int line;
-        float committed=1;
-        float next;
+        // Loading waits for a short pause, so stepping through a list opens only the last choice.
+        const float Settle=.6f;
+        float next,due;
         public bool Blocked{get;private set;}
         public float Scale{get;private set;}=1;
-        internal void GrabScale(float value){Scale=committed=value;}
+        internal void GrabScale(float value){Scale=value;}
         public void Init(PerchViewer owner){
             viewer=owner;p=owner.player;
             if(HausCompare.Mode()=="menucheck")StartCoroutine(Check());
@@ -143,6 +144,8 @@ namespace RigsV6
             return x;
         }
         void Toggle(bool open){
+            if(!open&&due>0)Apply();
+            due=0;
             p.MenuOpen=open;
             if(!open){if(root)root.SetActive(false);return;}
             if(!root)Build();
@@ -152,7 +155,7 @@ namespace RigsV6
             int local=extra.IndexOf(p.UserScene);
             SelectScene(local>=0?Scenes.Length+local:Mathf.Max(0,Index(p.Test)));
             Debug.Log($"RIGS library {extra.Count} additional files");
-            root.transform.SetPositionAndRotation(transform.position+transform.forward*1.03f,transform.rotation);
+            root.transform.SetPositionAndRotation(transform.position+transform.forward*1.03f-transform.up*((HausPointer.Top+HausPointer.Bottom)*.5f*root.transform.localScale.y),transform.rotation);
             root.SetActive(true);Paint();
             Debug.Log("Haus menu open");
         }
@@ -164,7 +167,7 @@ namespace RigsV6
             mat.SetTexture("_LabelTex",label.material.mainTexture);
             verts.Clear();indices.Clear();uv.Clear();box.Clear();colors.Clear();
             // Charcoal panel with a raised head, squared off where it meets the rows.
-            Card(-416,-329,416,329,28,AltTheme.Panel);
+            Card(-HausPointer.Side,HausPointer.Bottom,HausPointer.Side,HausPointer.Top,28,AltTheme.Panel);
             Card(-416,216,416,329,28,AltTheme.Head);Card(-416,216,416,260,0,AltTheme.Head);
             Write("Point, then pinch or trigger",-372,299,23,AltTheme.Grey,0,true);
             float end=Write("RIGS splats",-374,254,42,AltTheme.Porcelain);
@@ -188,20 +191,17 @@ namespace RigsV6
                 }
                 Write(value,104,h,32,AltTheme.Porcelain,.5f);
             }
-            string description=p.Failed?"That didn't load. Check the source and apply again.":link>1?"PC simulation   /   "+Delays[link]:!p.Ready?"Loading splats...":
+            string description=p.Failed?"That didn't load. Change the scene or source to try again.":link>1?"PC simulation   /   "+Delays[link]:
                 (p.Streaming?"Streaming":"On headset")+"    /    "+(p.UserScene!=null?DisplayName(p.UserScene):Index(p.Test)<0?"Benchmark":Names[Index(p.Test)])+"    /    "+(p.auto!=null?(int)p.auto.Splats:p.gpu?.clip.mint?.Budget??p.visibleBudget)/1000+"k";
             if(fidelity>0&&choice>=18&&!p.Failed)description="62.5k target   /   May fall below 40 fps";
             if(fidelity>0&&choice==16&&!p.Failed)description="More splats and pixels   /   Lower frame rate";
             if(line==4&&choice>=18&&!p.Failed)description=PriorityHints[priority];
+            if(due>0||!p.Ready&&!p.Failed)description="Loading splats...";
             if(choice<0)description="We can't open this file. Try copying it over again.";
             else if(!stream&&!File.Exists(custom??SceneLibrary.FileFor(choice)))description="This scene isn't on the headset. Try PC direct.";
             else if(message!=null)description=message;
             Write(description,0,-184,26,AltTheme.Grey,.5f);
-            bool leave=hover==HausPointer.Cancel,go=hover==HausPointer.Apply;
-            Card(-382,-303,-10,-223,40,leave?AltTheme.Porcelain:AltTheme.Outline,leave?0:3);
-            Card(10,-303,382,-223,40,go?AltTheme.TealBright:AltTheme.TealFill);
-            Write("Cancel  (B)",-196,-263,27,leave?AltTheme.Deep:AltTheme.Porcelain,.5f,true);
-            Write("Apply  (A)",196,-263,27,go?AltTheme.Deep:AltTheme.Porcelain,.5f,true);
+            Write("Menu or B to close",0,-225,23,AltTheme.Grey,.5f,true);
             mesh.Clear();mesh.SetVertices(verts);mesh.SetColors(colors);mesh.SetUVs(0,uv);mesh.SetUVs(1,box);
             mesh.SetTriangles(indices,0,true);
         }
@@ -221,26 +221,38 @@ namespace RigsV6
                     if((candidate-Scale)*direction>.0001f){Resize(candidate);break;}
                 }
             }
+            p.Priority=(DetailPriority)priority;
+            if(line==0||line==1||line==3)due=Changed?Time.unscaledTime+Settle:0;
             Paint();
         }
         void Resize(float value){
             float old=Scale;Scale=value;viewer.ScaleBy(Scale/old);
         }
+        int profile=>Mathf.Max(0,link-1);
+        bool Changed=>custom!=p.UserScene||fidelity!=p.Fidelity||profile!=p.Simulation||choice!=p.Test||stream!=p.Streaming||p.Failed;
+        // Load the shown scene, source and quality when they differ from the open ones. The menu stays open.
         void Apply(){
+            due=0;
             if(choice<0||!stream&&!File.Exists(custom??SceneLibrary.FileFor(choice))){
                 Paint();return;
             }
-            committed=Scale;
-            int profile=Mathf.Max(0,link-1);
-            bool reload=custom!=p.UserScene||fidelity!=p.Fidelity||profile!=p.Simulation||choice!=p.Test||stream!=p.Streaming||p.Failed||!p.Ready;
-            p.Priority=(DetailPriority)priority;
-            if(reload){
-                viewer.Recenter();
+            if(Changed){
+                // Keep the viewpoint when only source or quality changes.
+                bool moved=custom!=p.UserScene||choice!=p.Test;
+                var panel=root.transform;
+                var offset=transform.InverseTransformPoint(panel.position);
+                var turn=Quaternion.Inverse(transform.rotation)*panel.rotation;
+                if(moved)viewer.Recenter();
                 p.Fidelity=fidelity;
                 p.Choose(choice,stream,profile,custom);
+                if(moved){
+                    // A new scene starts from its own origin. Carry the open menu along with the head.
+                    viewer.HeadPose();
+                    panel.SetPositionAndRotation(transform.TransformPoint(offset),transform.rotation*turn);
+                }
             }
             Debug.Log($"Haus menu apply test={choice} stream={stream} sim={profile} scale={Scale} detail={p.Priority}");
-            Toggle(false);
+            Paint();
         }
         void Update(){
             if(!p||!Application.isFocused)return;
@@ -265,9 +277,8 @@ namespace RigsV6
             if(p.MenuOpen){
                 int hit=pointer.Point(out bool click);
                 if(hit!=hover){hover=hit;Paint();}
-                if((menu&&!pressed)||(b&&!cancel)||(click&&hit==HausPointer.Cancel)){Resize(committed);Toggle(false);}
-                else if((a&&!confirm)||(click&&hit==HausPointer.Apply))Apply();
-                else if(click&&hit>=0&&hit<HausPointer.Cancel){line=hit/2;Adjust((hit&1)==0?-1:1);}
+                if((menu&&!pressed)||(b&&!cancel))Toggle(false);
+                else if(click&&hit>=0){line=hit/2;Adjust((hit&1)==0?-1:1);}
                 else if(stick.sqrMagnitude<.09f)axisHeld=false;
                 else if(stick.sqrMagnitude>.4f&&!axisHeld){
                     axisHeld=true;
@@ -277,9 +288,10 @@ namespace RigsV6
             }else if(menu&&!pressed||p.Failed&&!Blocked&&Time.unscaledTime>=next){
                 Toggle(true);next=Time.unscaledTime+5;
             }
+            if(due>0&&Time.unscaledTime>=due)Apply();
             if(p.MenuOpen&&Time.unscaledTime>next){Paint();next=Time.unscaledTime+.6f;}
             Blocked=p.MenuOpen||Blocked&&(a||b||menu||stick.sqrMagnitude>.09f);
-            pressed=menu;confirm=a;cancel=b;
+            pressed=menu;cancel=b;
         }
         void OnDestroy(){pointer?.Dispose();if(root)Destroy(root);if(mesh)Destroy(mesh);if(mat)Destroy(mat);}
         IEnumerator Check(){
@@ -290,7 +302,7 @@ namespace RigsV6
                     Adjust(Scale==1?1:-1);
                     yield return new WaitForSecondsRealtime(.35f);
                     double began=Time.realtimeSinceStartupAsDouble;
-                    Apply();
+                    Apply();Toggle(false);
                     float until=Time.unscaledTime+40;
                     while(!p.Failed&&(!p.Ready||p.gpu.Passes<30)&&Time.unscaledTime<until)yield return null;
                     if(!p.Ready||p.gpu.Passes<30){Debug.LogError("Haus CHECK failed "+id);yield break;}
@@ -303,7 +315,7 @@ namespace RigsV6
                     Debug.Log($"Haus CHECK test={p.Test} usb={p.Streaming} count={count} sim={p.Simulation} delay={srcData.WaitMs} ms={(Time.realtimeSinceStartupAsDouble-began)*1000:F0} bytes={p.NetworkBytes} frame={p.DisplayedFrame} scale={Scale}");
                 }
             }
-            Toggle(true);sceneIndex=0;link=0;stream=false;Resize(1);Apply();
+            Toggle(true);sceneIndex=0;link=0;stream=false;Resize(1);Apply();Toggle(false);
             Debug.Log("Haus CHECK done");
         }
     }

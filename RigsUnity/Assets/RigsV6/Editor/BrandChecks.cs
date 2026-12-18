@@ -7,6 +7,7 @@ namespace RigsV6.Editor
 {
     public static partial class Checks
     {
+        public static void MenuAll(){BrandMenu();PriorityMenu();}
         // Draw the headset menu flat and as one Quest 2 eye sees it. Needs no scans.
         public static void BrandMenu(){
             const string dir="../outputs/AltVR/";
@@ -48,8 +49,21 @@ namespace RigsV6.Editor
                     var eye=Matrix4x4.Scale(new Vector3(1,1,-1))*Matrix4x4.Translate(Vector3.forward*1.03f)*Matrix4x4.Scale(Vector3.one*.00125f);
                     Shot(name+"-eye",750,824,eye,Matrix4x4.Perspective(90,750f/824,.01f,100));
                 }
-                State("scene",0,-1);State("arrow",3,7);State("detail",4,HausPointer.Apply);State("cancel",2,HausPointer.Cancel);
+                State("scene",0,-1);State("arrow",3,7);State("detail",4,8);
                 Put("link",3);State("network",1,3);
+                // Each setting applies by itself. Loads wait for a pause and the menu stays open.
+                float Due()=>(float)Field("due");
+                Put("link",1);Put("stream",true);Put("line",0);Put("sceneIndex",0);
+                Call("Adjust",1);Call("Adjust",1);
+                Require(Due()>0&&player.Test!=HausMenu.Scenes[2],"scene loads before the pause");
+                Call("Apply");
+                Require(Due()==0&&player.Test==HausMenu.Scenes[2]&&player.Streaming&&player.MenuOpen,"scene applies and menu stays open");
+                Put("line",3);Call("Adjust",1);Call("Adjust",-1);
+                Require(Due()==0,"stepping back cancels the load");
+                Put("line",2);float scale=menu.Scale;Call("Adjust",1);
+                Require(menu.Scale>scale&&Due()==0,"scale applies at once");
+                Put("line",3);Call("Adjust",1);Call("Toggle",false);
+                Require(player.Fidelity==1&&!player.MenuOpen,"closing keeps the last change");
                 Debug.Log("RIGS brand menu passed");
             }finally{
                 if(panel)Object.DestroyImmediate(panel);
