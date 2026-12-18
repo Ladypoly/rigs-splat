@@ -74,6 +74,8 @@ tests/check.py
 tests/mint*
 tests/mma_playback.py
 tests/*_quality.py
+!tests/steady_quality.py
+!tests/close_quality.py
 web/mint_compare.html
 web/comparison.html
 web/LICENSE-4dgs.txt

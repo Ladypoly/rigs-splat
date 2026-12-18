@@ -51,9 +51,10 @@ namespace RigsV6
                 return normal;
             }
             float t=Mathf.Max(0,n++-Warm)/72f;
-            ScenePose(name.Contains("Church"),t,out var eye,out var rot);
             var head=left.inverse;
             head.SetColumn(3,(head.GetColumn(3)+right.inverse.GetColumn(3))*.5f);
+            if(name.StartsWith("ab"))return head*QuestComparison.Camera(gpu.clip,name,t);
+            ScenePose(name.Contains("Church"),t,out var eye,out var rot);
             var view=Matrix4x4.TRS(eye,rot,new Vector3(1,1,-1)).inverse;
             return head*view*Matrix4x4.Scale(new Vector3(1,-1,1));
         }

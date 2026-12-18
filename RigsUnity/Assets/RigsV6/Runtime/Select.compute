@@ -1,3 +1,4 @@
+#pragma kernel SoftenCrossings
 #pragma kernel MovieExpand
 #pragma kernel SpatialCut
 #pragma kernel StaticCut
@@ -175,13 +176,15 @@ void Expand(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
     }
 }
 
-// Stable 13-bit LSD radix sort (4 + 4 + 5). One bit per lane gives a deterministic in-block
+// Stable LSD radix sort (4 + 4 + 5 or 5 bits per pass). One bit per lane gives a deterministic in-block
 // rank without subgroups, including on mobile GPUs with different wave sizes.
 StructuredBuffer<uint2> _InKeys;
 RWStructuredBuffer<uint> _Hist;
 groupshared uint maskBits[128];
 groupshared uint digits[32];
-uint radix(){return _Shift==8?32u:16u;}
+uint _DepthBits;
+float _Stagger;
+uint radix(){return _DepthBits>13||_Shift==8?32u:16u;}
 [numthreads(128,1,1)]
 void Histogram(uint id:SV_DispatchThreadID,uint tid:SV_GroupIndex,uint3 g:SV_GroupID){
     if(tid<radix())digits[tid]=0;
@@ -224,7 +227,7 @@ void Scatter(uint id:SV_DispatchThreadID,uint tid:SV_GroupIndex,uint3 g:SV_Group
 // Static Gaussian tiers are independently fitted. The same compacted cut and
 // sort are shared by both eyes. A smaller override thins the tier uniformly.
 uint _Count,_Rest;
-float4 _Viewer;
+float4 _Viewer,_LightEye;
 uint _Motion,_NoGpuCull,_Indexed;
 uint prefixCount(uint i){
     if(_Limit>=_Count)return i;
@@ -283,13 +286,27 @@ void StaticExpand(uint3 group:SV_GroupID,uint lane:SV_GroupIndex){
     s.pos=float4(p,scale.z);
     s.major=float4(a*scale.x,-1.-float(row.x>>28));
     s.minor=float4(b*scale.y,row.y>2?asfloat(row.y):0);
-    s.color=float4(shColor(d,unit(p-_Viewer.xyz)),halfAt(d,13));
+    // A continuous field in scan space gives both eyes and both levels the
+    // same timing at a surface point. No frame noise or screen-space mask.
+    if(_Stagger>0 && s.minor.w!=0){
+        float phase=.5+.25*sin(dot(p,float3(6.7,3.8,5.1)))+.25*sin(dot(p,float3(-2.3,7.9,3.6)));
+        s.minor.w+=sign(s.minor.w)*(_Stagger*phase);
+    }
+    s.color=float4(shColor(d,unit(p-_LightEye.xyz)),halfAt(d,13));
     uint dst=row.w+lane;
     if(dst>=_Limit)return;
     _Rows[dst]=s;
     // Radial keys keep the order of overlapping splats fixed on pure rotation.
-    float key=_Motion!=0?8191.-log2(1.+length(p-_Viewer.xyz))*1080.:4096.-dot(_Sort,float4(p,1));
-    _OutKeys[dst]=uint2((uint)clamp(key,0.,8191.),dst);
+    float key;
+    if(_DepthBits>13){
+        float bins=_DepthBits==20?1048576.:32768.;
+        float depth=length(p-_Viewer.xyz);
+        key=bins-1.-log2(1.+depth)*(bins*.125);
+        _OutKeys[dst]=uint2((uint)max(key,0.),dst);
+    }else{
+        key=_Motion!=0?8191.-log2(1.+length(p-_Viewer.xyz))*1080.:4096.-dot(_Sort,float4(p,1));
+        _OutKeys[dst]=uint2((uint)clamp(key,0.,8191.),dst);
+    }
 }
 
 
@@ -341,4 +358,61 @@ void MovieExpand(uint id:SV_DispatchThreadID){
     _Rows[id]=s;
     float key=8191.-log2(1.+length(p-_Viewer.xyz))*3000.;
     _OutKeys[id]=uint2((uint)clamp(key,0.,8191.),id);
+}
+
+
+// At a depth crossing two opaque splats can exchange their full color in one
+// frame. Blend only spatial neighbors in a narrow band around equal range.
+// One tile of sorted data and a halo, shared between both eyes.
+#define HALO 96
+#define TILE (128+HALO)
+groupshared float4 localPos[TILE];
+groupshared float4 localColor[TILE];
+groupshared float localDepth[TILE];
+float _LightClock,_LightDuration;
+[numthreads(128,1,1)]
+void SoftenCrossings(uint id:SV_DispatchThreadID,uint tid:SV_GroupIndex,uint3 group:SV_GroupID){
+    uint count=_Bins[259];
+    for(uint j=tid;j<TILE;j+=128){
+        uint k=group.x*128+j-HALO;
+        if(k<count){
+            Splat s=_Rows[_InKeys[k].y];
+            float size2=max(dot(s.major.xyz,s.major.xyz),dot(s.minor.xyz,s.minor.xyz));
+            localPos[j]=float4(s.pos.xyz,size2);
+            localDepth[j]=length(s.pos.xyz-_Viewer.xyz);
+            float t=saturate((_LightClock-abs(s.minor.w))/_LightDuration);
+            float weight=lerp(t*t*(3.-2.*t),t,.76);
+            if(s.minor.w==0)weight=1.;
+            localColor[j]=float4(s.color.rgb,s.color.w*(s.minor.w<0?1.-weight:weight));
+        }else{
+            localPos[j]=0;localColor[j]=0;localDepth[j]=-1000.;
+        }
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if(id>=count)return;
+    uint i=tid+HALO;
+    float4 a=localPos[i],original=localColor[i];
+    float range=localDepth[i];
+    float best=0,amount=0;
+    uint partner=0;
+    [loop]for(uint n=tid;n<i;n++){
+        float4 b=localPos[n];
+        float3 diff=a.xyz-b.xyz;
+        float d2=dot(diff,diff);
+        float width2=max(1e-12,a.w+b.w);
+        float dz=range-localDepth[n];
+        if(d2>8.*width2||dz*dz>.0144*width2)continue;
+        float falloff=saturate(1.-abs(dz)*rsqrt(width2)*8.33333);
+        float taper=saturate(2.-(float)(i-n)*(2./HALO));
+        float w=falloff*falloff*(3.-2.*falloff)*taper;
+        float3 diffColor=localColor[n].rgb-original.rgb;
+        float score=w*w*exp2(-1.3*d2/width2)*localColor[n].a*dot(diffColor,diffColor);
+        if(score>best){
+            partner=_InKeys[id-(i-n)].y;
+            best=score;amount=.5*w;
+        }
+    }
+    // A front layer can interpolate the two compositing orders by blending
+    // towards the back layer only where their projected footprints overlap.
+    _OutKeys[id]=uint2(partner,asuint(amount));
 }

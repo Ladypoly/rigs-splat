@@ -5,6 +5,13 @@ using UnityEngine;
 
 namespace RigsV6
 {
+    // How the shared detail budget is spent. The splat and pixel budgets never change.
+    internal enum DetailPriority
+    {
+        Balanced, // near surfaces and the view center first
+        Range,    // refine surfaces further away, accept softer close surfaces
+        Fov       // refine towards the edges of the view, accept a softer center
+    }
     // One world-space cell has one active representation. Level zero is pinned.
     // The main thread owns GPU mappings. The stream worker only fetches and inflates pages.
     internal sealed class SpatialCache
@@ -25,6 +32,62 @@ namespace RigsV6
         Vector3 lastForward,lastEye;
         bool focused;
         internal bool Motion,NearPriority;
+        internal int DepthBits=13;
+        internal bool Steady,Detail,Balanced,FocusDetail;
+        internal void EnableFocusDetail(){
+            EnableSteady();
+            Detail=FocusDetail=true;
+        }
+        internal int Mid,Close;
+        readonly int leaf;
+        internal bool FinePages=>h.levels==5;
+        internal float Stagger,Core;
+        internal bool Flow,Silk;
+        internal void EnableSilk(){
+            EnableFlow();
+            Silk=true;
+        }
+        // Sparse near-depth estimate. Only influence refinement, never hide geometry.
+        const int Grid=22;
+        readonly float[] ranges=new float[Grid*Grid];
+        void ProjectSurfaces(Matrix4x4 vp){
+            Array.Fill(ranges,float.PositiveInfinity);
+            for(int i=0;i<(FinePages?cells-1:cells);i++){
+                var p=focus[i];
+                var v=vp*new Vector4(p.x,p.y,p.z,1);
+                if(v.w<=.05f||Mathf.Abs(v.x)>v.w*1.25f||Mathf.Abs(v.y)>v.w*1.25f)continue;
+                int x=Mathf.FloorToInt(Grid*.5f*(1+v.x/v.w));
+                int y=Mathf.FloorToInt(Grid*.5f*(1+v.y/v.w));
+                int radius=Mathf.Clamp((int)(Grid*.19f*h.boxes[10*i+9]/v.w),0,3);
+                for(int j=Math.Max(0,y-radius);j<=Math.Min(Grid-1,y+radius);j++)
+                    for(int k=Math.Max(0,x-radius);k<=Math.Min(Grid-1,x+radius);k++)
+                        ranges[j*Grid+k]=Math.Min(ranges[j*Grid+k],v.w);
+            }
+        }
+        float Coverage(Vector4 v,float span){
+            if(v.w<.01f)return .08f;
+            float x=Grid*.5f*(1+v.x/v.w)-.5f,y=Grid*.5f*(1+v.y/v.w)-.5f;
+            int a=Mathf.FloorToInt(x),b=Mathf.FloorToInt(y);
+            float Sample(int u,int t){
+                float z=ranges[Mathf.Clamp(t,0,Grid-1)*Grid+Mathf.Clamp(u,0,Grid-1)];
+                return Mathf.Clamp01((v.w-1.10f*z-.38f*span)/(.25f*v.w));
+            }
+            float cover=Mathf.Lerp(Mathf.Lerp(Sample(a,b),Sample(a+1,b),x-a),Mathf.Lerp(Sample(a,b+1),Sample(a+1,b+1),x-a),y-b);
+            return 1f-.93f*cover;
+        }
+        internal void EnableFlow(){
+            EnableSteady();
+            // Four-level scans use their own leaf thresholds in Plan.
+            Detail=Flow=true;
+        }
+        internal void EnableSteady(bool crisp=false,bool stagger=false){
+            Smooth=Soft=Near=Surface=Efficient=Steady=true;
+            DepthBits=20;
+            Stagger=stagger?.085f:0;
+            Core=crisp?.40f:0;
+        }
+        readonly bool[] fastFade;
+        bool fastActive;
         internal bool Surface,Efficient,Near,Soft,Smooth;
         internal int Interrupted,Deferred;
         // A small reserve lets a replacement enter before releasing its parent.
@@ -53,6 +116,17 @@ namespace RigsV6
             for(int j=storageBlocks+extra-1;j>=storageBlocks;j--)free.Push(j);
             storageBlocks+=extra;
         }
+#if UNITY_EDITOR
+        // One row per displayed, refined cell: distance in scan units, angle off the view axis, level, splats.
+        internal void Describe(Vector3 eye,Vector3 forward,Action<float,float,int,int> row){
+            for(int i=0;i<(FinePages?cells-1:cells);i++){
+                int id=current[i];
+                if(id<cells)continue;
+                var delta=focus[i]-eye;
+                row(delta.magnitude,Vector3.Angle(delta,forward),id/cells,h.counts[id]);
+            }
+        }
+#endif
         internal float Clock=>ReplayTime>=0?ReplayTime:Time.unscaledTime;
         internal float ReplayTime=-1;
         internal int Switches,Blends,Peak,Mapped,Entered,Exited;
@@ -75,10 +149,11 @@ namespace RigsV6
         static void Check(bool ok){if(!ok)throw new InvalidDataException("Invalid RGS6 spatial directory");}
         public static RigsClip Open(RigsClip.Header h,RangeSource source,int offset,int length,bool quality){
             if(source==null)throw new NotSupportedException("Open spatial files through the range server");
-            Check(h.cells>=64&&h.cells<=8192&&(h.rest==45||h.rest==24)&&h.sourceCount>=750000&&h.sourceCount<=h.cells*8192&&h.space=="PLY"&&h.codec=="zlib-planes"
+            if(h.levels==0)h.levels=4;
+            Check((h.levels==4||h.levels==5)&&h.cells>=64&&h.cells<=16384&&(h.rest==45||h.rest==24)&&h.sourceCount>=750000&&h.sourceCount<=h.cells*8192&&h.space=="PLY"&&h.codec=="zlib-planes"
                 &&h.frames==1&&h.fps==1&&h.radius>0&&float.IsFinite(h.radius)
                 &&h.center?.Length==3&&Array.TrueForAll(h.center,float.IsFinite)
-                &&h.sizes?.Length==1+3*h.cells&&h.counts?.Length==4*h.cells&&h.boxes?.Length==10*h.cells
+                &&h.sizes?.Length==1+(h.levels-1)*h.cells&&h.counts?.Length==h.levels*h.cells&&h.boxes?.Length==10*h.cells
                 &&Array.TrueForAll(h.boxes,float.IsFinite));
             var cache=new SpatialCache(h,offset,length,quality);
             var boxes=new Vector4[2*cache.map.Length/4];
@@ -101,10 +176,11 @@ namespace RigsV6
             Check(offset==length);
             coarse=new int[cells];desired=new int[cells];
             centers=new Vector3[cells];extents=new Vector3[cells];focus=new Vector3[cells];
-            int[] totals=new int[4];
+            leaf=(h.levels-1)*cells;
+            int[] totals=new int[h.levels];
             for(int i=0;i<cells;i++){
                 coarse[i]=totals[0];
-                for(int l=0;l<4;l++){
+                for(int l=0;l<h.levels;l++){
                     int n=h.counts[i+cells*l];Check(n>=0&&n<=8192);
                     totals[l]+=n;
                 }
@@ -114,16 +190,17 @@ namespace RigsV6
                 Check(extents[i].x>=0&&extents[i].y>=0&&extents[i].z>=0);
                 desired[i]=i;
             }
-            Check(totals[0]==50000&&totals[1]==200000&&totals[2]>=200000&&totals[2]<=h.sourceCount&&totals[3]==h.sourceCount);
+            Check(totals[0]==50000&&totals[1]==200000&&totals[2]>=200000&&totals[2]<=h.sourceCount&&totals[h.levels-1]==h.sourceCount
+                &&(!FinePages||totals[3]>=totals[2]&&totals[3]<=h.sourceCount));
             baseCount=totals[0];
             // At most one partially filled block per cell is needed even at worst-case fragmentation.
             blockCount=(capacity+63)/64+cells;
             storageBlocks=Math.Min(blockCount,(40400000/(4*Stride)-baseCount)/64);
-            uses=new int[4*cells];
+            uses=new int[h.counts.Length];
             for(int j=storageBlocks-1;j>=0;j--)free.Push(j);
-            map=new uint[blockCount*4];slots=new int[4*cells][];
+            map=new uint[blockCount*4];slots=new int[h.counts.Length][];
             warm=new bool[slots.Length];preloaded=new bool[slots.Length];busy=new bool[slots.Length];lastUse=new int[slots.Length];priority=new float[slots.Length];
-            fadeReserved=new int[cells];resolved=new int[cells];current=new int[cells];prior=new int[cells];since=new float[cells];planned=new int[cells];
+            fastFade=new bool[cells];fadeReserved=new int[cells];resolved=new int[cells];current=new int[cells];prior=new int[cells];since=new float[cells];planned=new int[cells];
             Array.Fill(prior,-1);Array.Fill(current,-1);
             Map();
         }
@@ -139,6 +216,37 @@ namespace RigsV6
             bool Hit(Vector4 p)=>Vector4.Dot(p,v)+Mathf.Abs(p.x)*e.x+Mathf.Abs(p.y)*e.y+Mathf.Abs(p.z)*e.z>=0;
             var z=vp.GetRow(3)*pad;var x=vp.GetRow(0);var y=vp.GetRow(1);
             return Hit(z)&&Hit(z+x)&&Hit(z-x)&&Hit(z+y)&&Hit(z-y);
+        }
+        internal bool PreferDetail;
+        DetailPriority detailPriority;
+        bool release;
+        // Changes the order of refinements, never the limits. Balanced leaves every term unchanged.
+        // Range and Fov were picked on PC from about 100 weightings, see QUEST-PRIORITY.md.
+        internal struct Ranking
+        {
+            public float falloff; // 0 ranks by projected size, 1 ignores distance
+            public float near;    // extra weight of close surfaces
+            public float deep;    // weight of the finer levels against wider first-level coverage
+            public float center;  // strength of the view center boost
+            public int headroom;  // extra spare slots on fragmented cuts, for cells that enter as motion starts
+            public float border;  // 0 fades from the center. Otherwise flat up to this multiple of the view border
+            public static readonly Ranking Balanced=new Ranking{near=1,deep=1,center=1};
+            public static readonly Ranking Range=new Ranking{falloff=.8f,near=.5f,deep=.3f,center=.5f,border=1.05f,headroom=1500};
+            public static readonly Ranking Fov=new Ranking{near=1,deep=.25f,center=0,border=1.05f,headroom=1500};
+        }
+        Ranking rank=Ranking.Balanced;
+        internal DetailPriority Priority{
+            get=>detailPriority;
+            set{
+                if(value==detailPriority)return;
+                detailPriority=value;
+                Rank(value==DetailPriority.Range?Ranking.Range:value==DetailPriority.Fov?Ranking.Fov:Ranking.Balanced);
+            }
+        }
+        internal void Rank(Ranking next){
+            // Replan on the next update. Drop the bonus for active pages once,
+            // otherwise the previous ranking would hold on to the budget.
+            rank=next;lastLimit=-1;release=true;
         }
         int target=50000,goodFrames,restFrames,stressFrames;
         internal void ReportGpuPressure(){
@@ -159,12 +267,13 @@ namespace RigsV6
                 bool quiet=turn<.09f&&travel<.08f;
                 // A stationary tier upgrade can request many small pages at once.
                 // Keep draining them instead of abandoning the upgrade on the next frame.
-                bool backlog=Missing>15&&!quiet;
+                bool backlog=Missing>(Flow?30:15)&&!quiet;
                 if(late||fast||backlog)stressFrames=Math.Max(stressFrames,late||backlog||turn>4?18:8);
                 if(stressFrames>0)stressFrames--;
                 restFrames=quiet?restFrames+1:0;
                 int wanted=stressFrames>0?50000:restFrames>32?62500:turn>.85f||travel>1.12f?54250:57500;
-                if(target>wanted){target=wanted;goodFrames=0;}
+                if(PreferDetail)target=62500;
+                else if(target>wanted){target=wanted;goodFrames=0;}
                 else if(target<wanted&&Missing<=3){
                     if(++goodFrames>=12){target=Math.Min(wanted,target+2500);goodFrames=0;}
                 }else goodFrames=0;
@@ -177,12 +286,28 @@ namespace RigsV6
             int budget=Mathf.Clamp(r.limit,25000,Capacity);
             if(Adaptive)budget=Mathf.Clamp(budget,50000,62500);
             allowed=budget;
-            if(Smooth)budget=Math.Min(budget,Capacity-Reserve);
+            if(Smooth){
+                // Wide views can introduce hundreds of new cells on the very
+                // first turn. Keep a larger margin when the cut is fragmented.
+                int headroom=Reserve;
+                if(Flow&&budget>Capacity-3200){
+                    int refined=0;
+                    for(int i=0;i<cells;i++)if(desired[i]>=cells)refined++;
+                    headroom=Mathf.Clamp(2*refined,Reserve,3200)+(int)(rank.headroom*Mathf.Clamp01((refined-800)/800f));
+                }
+                budget=Math.Min(budget,Capacity-headroom);
+            }
             var eye=(Vector3)((r.left.camera+r.right.camera)*.5f);
             var forward=((Vector3)(r.left.depth+r.right.depth)).normalized;
             int used=0;
             lock(gate){
                 Array.Copy(desired,planned,cells);
+                var centerView=r.left.vp;
+                if(Flow){
+                    // Both eyes share the same refinement budget and depth hints.
+                    for(int row=0;row<4;row++)centerView.SetRow(row,.5f*(r.left.vp.GetRow(row)+r.right.vp.GetRow(row)));
+                    ProjectSurfaces(centerView);
+                }
                 var turn=Vector3.ClampMagnitude(forward-priorForward,.25f);
                 priorForward=forward;
                 if(Near)Array.Clear(warm,0,warm.Length);
@@ -215,13 +340,17 @@ namespace RigsV6
                     float span=Mathf.Max(h.boxes[10*i+9],.01f);
                     float edge=Mathf.Max(Mathf.Abs(clip.x),Mathf.Abs(clip.y))/Mathf.Max(.01f,clip.w);
                     if(Smooth)edge=.88f*Mathf.Sqrt(clip.x*clip.x+clip.y*clip.y)/Mathf.Max(.01f,clip.w);
-                    float weight=Mathf.Sqrt(span)/(dist+.25f*span)/(1+Mathf.Pow(edge,4));
+                    float cut=Mathf.Pow(edge,4);
+                    if(rank.border>0)cut=Mathf.Pow(Mathf.Max(Mathf.Abs(clip.x),Mathf.Abs(clip.y))/(Mathf.Max(.01f,clip.w)*rank.border),8);
+                    float weight=Mathf.Sqrt(span)/(dist+.25f*span)/(1+cut);
+                    if(rank.falloff!=0)weight*=Mathf.Pow(dist+.25f*span,rank.falloff);
+                    if(Flow)weight*=Coverage(centerView*new Vector4(focus[i].x,focus[i].y,focus[i].z,1),span);
                     if(focused){
                         // Score angular distance to the shared head axis, independent of resolution.
                         float z=Vector3.Dot(delta,forward);
                         float tangent=Mathf.Sqrt(Mathf.Max(0,delta.sqrMagnitude-z*z))/Mathf.Max(.01f,z);
                         float u=Mathf.Max(0,tangent-Mathf.Min(.075f,.18f*span/dist))/.205f;
-                        weight*=1f+(Surface?1.1f:2.7f)/(1+u*u*u*u);
+                        weight*=1f+rank.center*(Surface?1.1f:2.7f)/(1+u*u*u*u);
                     }
                     // Extra priority close to the eye, bounded so distant surfaces keep a share.
                     if(NearPriority)weight*=1f+2.25f/(1f+dist*dist*.45f);
@@ -235,19 +364,29 @@ namespace RigsV6
                             if(Smooth){
                                 float spacing=span/Mathf.Sqrt(h.counts[id-cells]);
                                 float pixels=spacing*r.left.focal/Mathf.Max(.01f,dist*r.left.camera.w);
-                                if(pixels<(planned[i]==id?7f:9f))continue;
-                                bound=id>=cells*3?2.2f:5.25f;
+                                if(FinePages){
+                                    // Reserve original splats for undersampled surfaces within arm's reach.
+                                    if(id>=leaf&&(dist>.72f||pixels<(planned[i]==id?15f:19f)))continue;
+                                    bound=id>=leaf?.72f:id>=3*cells?3.5f:5.25f;
+                                    if(pixels<(planned[i]==id?5f:6.5f))continue;
+                                }else{
+                                    if(pixels<(planned[i]==id?7f:9f))continue;
+                                    bound=id>=cells*3?2.2f:5.25f;
+                                }
                             }
                             if(Distance(dist,span)>bound*(planned[i]==id?1f:.90f))continue;
                         }
                         float bias=Motion?(planned[i]==id?1.24f:slots[id]!=null?1.035f:1f):
                             slots[id]!=null?(focused?1.12f:1.035f):1f;
                         if(Adaptive){
-                            bool live=planned[i]==id;
-                            bias=live?(Smooth?2.25f:1.75f):slots[id]!=null?1.15f:1f;
+                            bool live=planned[i]==id&&!release;
+                            bias=live?(Flow?4f:FocusDetail?4.25f:Steady?3f:Smooth?2.25f:1.75f):slots[id]!=null?1.15f:1f;
                             // Prefer leaf detail at the fixation point, avoid distant oversized pages.
                             float z=Vector3.Dot(delta,forward);
                             float off=Mathf.Max(0,delta.sqrMagnitude-z*z)/Mathf.Max(.001f,z*z);
+                            // Flatten both the center bonus and the edge penalty of the finer levels.
+                            if(rank.center!=1)off=Mathf.Lerp(.03f,off,rank.center);
+                            if(id>=2*cells)bias*=rank.deep;
                             if(Surface&&h.rest==24){
                                 // Reserve more intermediate coverage across the field instead of a few expensive leaves.
                                 if(id>=3*cells)bias*=.53f+.95f/(1f+off*44f);
@@ -256,10 +395,43 @@ namespace RigsV6
                             else if(id>=3*cells)bias*=.79f+1.02f/(1f+off*32f);
                             else if(id>=2*cells)bias*=.96f+.67f/(1f+off*32f);
                         }
+                        if(Detail){
+                            // Only magnify near surfaces, with a continuous falloff
+                            // to the wide-view ranking as the footprint shrinks.
+                            float z=Vector3.Dot(delta,forward);
+                            float coverage=Mathf.Clamp01((6.5f-Distance(dist,span))/4.5f);
+                            float near=coverage*coverage*(3f-2f*coverage)*rank.near;
+                            float front=Mathf.Clamp01(z/dist);
+                            float axis=front*front;
+                            if(rank.center!=1&&z>0)axis=Mathf.Lerp(.75f,axis,rank.center);
+                            if(id>=2*cells && id<3*cells)bias*=1f+near*(1.9f+3.1f*axis);
+                            if(id>=3*cells)bias*=1f+near*near*axis*axis*6.5f;
+                            if(FinePages&&id>=3*cells){
+                                float proximity=Mathf.Clamp01((3.75f-dist)/2f);
+                                bias*=1+rank.near*proximity*proximity*(2.5f+2.5f*axis);
+                            }
+                        }
                         priority[id]=weight/Mathf.Sqrt(h.counts[id])*bias;
+                        if(Balanced){
+                            // Near a wall, edges of the image have almost the same
+                            // projected sample spacing as its center. Rank by axial
+                            // depth there instead of compounding several center boosts.
+                            float z=Vector3.Dot(delta,forward);
+                            float blend=Mathf.Clamp01((4.8f-dist)/2.4f);
+                            float area=Mathf.Clamp(span,.12f,1.3f);
+                            if(z>0&&blend>0){
+                                float depth=Mathf.Max(z,dist*.70f);
+                                float resolution=area/Mathf.Sqrt(h.counts[id]);
+                                float gain=id>=leaf?.85f:id>=3*cells?1.12f:id>=2*cells?1.08f:1;
+                                float stable=planned[i]==id?1.45f:1;
+                                float nearScore=resolution*gain*stable*8f/(depth+.12f)/(1+.18f*edge*edge);
+                                priority[id]=Mathf.Lerp(priority[id],nearScore,blend*blend*(3f-2f*blend));
+                            }
+                        }
                         candidates.Add(id);
                     }
                 }
+                release=false;
                 candidates.Sort((a,b)=>priority[a]==priority[b]?a-b:priority[b].CompareTo(priority[a]));
                 foreach(int id in candidates){
                     int cell=id%cells,prev=desired[cell];
@@ -281,7 +453,7 @@ namespace RigsV6
                 Missing=requests.Count;
                 if(Near&&fringe.Count!=0&&free.Count>256){
                     fringe.Sort((a,b)=>priority[b].CompareTo(priority[a]));
-                    for(int j=0;j<Math.Min(32,fringe.Count);j++){
+                    for(int j=0;j<Math.Min(Flow?18:32,fringe.Count);j++){
                         int page=fringe[j];
                         warm[page]=true;
                         requests.Add(page);
@@ -294,7 +466,7 @@ namespace RigsV6
         public bool DecodeNext(RangeSource source){
             int id=-1;
             lock(gate){
-                if(uploads.Count>=5)return false;
+                if(uploads.Count>=(Steady&&cells>8192?10:5))return false;
                 foreach(int page in requests)if(!busy[page]&&slots[page]==null){
                     id=page;busy[id]=true;break;
                 }
@@ -352,7 +524,7 @@ namespace RigsV6
                 map[k++]=unchecked((uint)BitConverter.SingleToInt32Bits(stamp));
             }
         }
-        internal float Duration=>Smooth?.285f:Surface?.165f:Adaptive?.138f:.096f;
+        internal float Duration=>Flow?.37f:FocusDetail?.485f:Steady?.31f+Stagger:Smooth?.285f:Surface?.165f:Adaptive?.138f:.096f;
         int Resolve(int i){
             int id=desired[i],old=current[i];
             if(id<0||slots[id]!=null)return id;
@@ -364,9 +536,14 @@ namespace RigsV6
         }
         // Keep a complete representation on screen until both the replacement
         // and its entire fade fit. Retain the two sides even if a new plan lands.
-        void SmoothMap(){
+        void SmoothMap(bool useReserve=false){
             float now=Clock+1;
             int total=0,blocks=0;
+            bool pressure=Steady&&allowed<60000&&Selected>allowed+(Flow?1300:2400);
+            float Life(int cell)=>Steady&&fastFade[cell]?(Flow?.205f:.108f):Duration;
+            // Keep space for pinned proxies while a fast move expands the view.
+            // Avoid spending that space on a ready detail page at the fringe.
+            bool admitDetail=!Steady||Selected<=Capacity-4000;
             transitions.Clear();
             int Blocks(int id)=>(h.counts[id]+63)/64;
             for(int i=0;i<cells;i++){
@@ -376,9 +553,9 @@ namespace RigsV6
                 if(active<0||active>=cells&&slots[active]==null){
                     // On first entry a resident page can be shown at full weight.
                     // Otherwise retain continuous coverage from the pinned parent.
-                    current[i]=active=planned[i]<0&&allowed<60000?next:i;prior[i]=old=-1;
+                    current[i]=active=admitDetail&&planned[i]<0&&allowed<60000?next:i;prior[i]=old=-1;
                 }
-                if(old>=0&&(now-since[i]>=Duration||old>=cells&&slots[old]==null))
+                if(old>=0&&(now-since[i]>=Life(i)||old>=cells&&slots[old]==null))
                     prior[i]=old=-1;
                 total+=h.counts[active];blocks+=Blocks(active);
                 if(old>=0){total+=h.counts[old];blocks+=Blocks(old);}
@@ -401,6 +578,7 @@ namespace RigsV6
                 return cmp!=0?cmp:a-b;
             });
             bool waiting=false;
+            int entryMargin=Math.Min(1500,Math.Max(0,(Capacity-total)*3/4));
             foreach(int i in transitions){
                 int active=current[i],next=resolved[i];
                 if(total>Capacity||blocks>blockCount){
@@ -409,29 +587,47 @@ namespace RigsV6
                     current[i]=next;Switches++;continue;
                 }
                 int guard=allowed<60000&&h.counts[next]>h.counts[active]?750:0;
+                if(Steady&&allowed<60000)guard=useReserve||h.counts[next]<h.counts[active]?0:1700;
+                if(Flow&&allowed<60000){
+                    // A standing cut can already occupy 61k spots as motion starts.
+                    // Even the reserve pass must leave room for newly visible base
+                    // cells while the first downgrades finish fading.
+                    guard=useReserve?entryMargin:
+                        h.counts[next]>h.counts[active]?3300:2400;
+                }
                 if(prior[i]>=0||total+h.counts[next]>Capacity-guard||blocks+Blocks(next)>blockCount){
                     waiting=true;Deferred++;continue;
                 }
                 total+=h.counts[next];blocks+=Blocks(next);
                 prior[i]=active;current[i]=next;since[i]=now;
+                // When a turn starts near capacity, release outgoing pages
+                // over several frames before the next strip enters the view.
+                fastFade[i]=pressure&&h.counts[next]<h.counts[active];
                 Switches++;Blends++;
             }
             // A requested cut always fits the cap. A teleport can require
             // discarding an old cut immediately, never exceeding the hard cap.
             if(total>Capacity||blocks>blockCount){Map();return;}
             int k=0;
-            Selected=Original=0;fading=false;
+            Selected=Original=Mid=Close=0;fading=false;fastActive=false;
             Array.Clear(map,0,map.Length);
             for(int i=0;i<cells;i++){
                 int active=current[i],old=prior[i];
                 if(active<0)continue;
+                float stamp=since[i];
                 if(old>=0){
-                    WriteBlocks(old,i,-since[i],ref k);
+                    if(Steady&&fastFade[i]){
+                        fastActive=true;
+                        stamp=now-(now-stamp)*Duration/Life(i);
+                    }
+                    WriteBlocks(old,i,-stamp,ref k);
                     Selected+=h.counts[old];fading=true;
                 }
-                WriteBlocks(active,i,old>=0?since[i]:0,ref k);
+                WriteBlocks(active,i,old>=0?stamp:0,ref k);
                 Selected+=h.counts[active];
-                if(active>=3*cells)Original+=h.counts[active];
+                if(active>=leaf)Original+=h.counts[active];
+                else if(active>=3*cells)Close+=h.counts[active];
+                else if(active>=2*cells)Mid+=h.counts[active];
             }
             Mapped=k/4;
             Peak=Math.Max(Peak,Selected);
@@ -439,7 +635,14 @@ namespace RigsV6
             // If a large outgoing page blocks its own replacement, wait for
             // current fades first. With no fades left, the regular cut can
             // use the actual spare budget to resolve the last changes.
-            if(waiting&&!fading)Map();
+            if(waiting&&!fading){
+                if(Steady&&allowed<60000&&!useReserve){
+                    // Spending the reserved margin is preferable to replacing
+                    // every waiting cell instantly. Retry with no guard.
+                    SmoothMap(true);return;
+                }
+                Map();
+            }
             dirty=false;
         }
         void Map(){
@@ -448,6 +651,7 @@ namespace RigsV6
             int spareBlocks=blockCount-cells-(allowed+63)/64;
             float now=Motion?Clock+1:0;
             Selected=Original=0;fading=false;
+            if(Steady){fastActive=false;Array.Clear(fastFade,0,cells);}
             if(Adaptive){
                 // Spend actual spare capacity, including the space of upgrades still in flight.
                 // Keep output ordered by cell so radix ties do not shimmer when priorities change.
@@ -489,7 +693,7 @@ namespace RigsV6
                 if(from>=0&&(!Motion||now-since[i]>=Duration||h.counts[from]>overlap
                     ||(from!=i&&slots[from]==null)||(h.counts[from]+63)/64>spareBlocks))
                     prior[i]=from=-1;
-                if(id>=3*cells)Original+=n;
+                if(id>=leaf)Original+=n;
                 Selected+=n;
                 if(from>=0){
                     if(id!=old)Blends++;
@@ -520,18 +724,20 @@ namespace RigsV6
                 Vector3 eye=pending.left.camera;
                 float alignment=Vector3.Dot(lastForward,look);
                 bool moved=!focused||alignment<.99985f||(lastEye-eye).sqrMagnitude>.0004f;
-                if((++step>=(Surface?12:Adaptive?10:6)&&moved)||pending.limit!=lastLimit||alignment<.99f){
+                if((++step>=(Flow?6:Steady?10:Surface?12:Adaptive?10:6)&&moved)||pending.limit!=lastLimit||alignment<.99f){
                     step=0;lastEye=eye;lastForward=look;lastLimit=pending.limit;Plan(pending);
                 }
             }
             lock(gate){
                 bool consumed=false;
-                for(int n=0;n<(focused?3:6)&&uploads.Count>0;n++){
+                int uploadsPerFrame=Steady&&cells>8192?10:Steady&&cells>5000?5:focused?3:6;
+                for(int n=0;n<uploadsPerFrame&&uploads.Count>0;n++){
                     var (id,rows)=uploads.Dequeue();busy[id]=false;
                     consumed=true;
                     if(desired[id%cells]==id||Near&&warm[id]&&desired[id%cells]<0&&free.Count>256+(h.counts[id]+63)/64)
                         Upload(gpu,id,rows);
                 }
+                if(fastActive&&Steady&&fading)dirty=true;
                 if(!dirty&&fading){
                     for(int i=0;i<cells;i++)if(prior[i]>=0&&Clock+1-since[i]>=Duration){dirty=true;break;}
                 }

@@ -74,6 +74,13 @@ namespace RigsV6
             var parent=transform.parent;
             return parent?new Ray(parent.TransformPoint(start),parent.TransformDirection(direction)):new Ray(start,direction);
         }
+        internal static float SubjectScale(bool movie,bool objectScan)=>movie?.24f:objectScan?.094f:.075f;
+        // The converted MMA clip has a sloping floor in the mirrored-Y scan frame.
+        // Level it before applying the viewer heading. Other archives keep their axes.
+        internal static Quaternion SubjectRotation(bool mma,float heading){
+            var yaw=Quaternion.Euler(0,heading+19,0);
+            return mma?yaw*Quaternion.FromToRotation(new Vector3(-.0901f,.8352f,.5425f),Vector3.up):yaw;
+        }
         bool placed;
         bool leftSeen,rightSeen;
         Vector2 Stick(bool left,out bool primary){
@@ -150,9 +157,9 @@ namespace RigsV6
                         player.transform.localScale=Vector3.one*(clip.info.radius/5.9f)*scale;
                         player.transform.SetPositionAndRotation(pos+scale*(orient*(Vector3.Scale(clip.Center,new Vector3(1,-1,1))-start)),orient);
                     }else{
-                        if(player.Tree||player.Movie||player.ObjectScan)player.transform.localScale=Vector3.one*(panel?panel.Scale:1f)*(player.Movie?.24f:player.ObjectScan?.094f:1f);
+                        if(player.Tree||player.Movie||player.ObjectScan)player.transform.localScale=Vector3.one*(panel?panel.Scale:1f)*SubjectScale(player.Movie,player.ObjectScan);
                         player.transform.position=pos+rot*Vector3.forward*(player.Movie?1.32f:1.05f);
-                        player.transform.rotation=Quaternion.Euler(0,rot.eulerAngles.y+19,0);
+                        player.transform.rotation=SubjectRotation(player.Movie&&player.UserScene==null,rot.eulerAngles.y);
                     }
                     placed=true;
                 }

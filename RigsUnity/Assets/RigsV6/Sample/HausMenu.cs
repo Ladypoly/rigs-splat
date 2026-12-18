@@ -9,10 +9,35 @@ namespace RigsV6
     // World-space menu for Touch and bare hands, independent of the clip loader.
     internal sealed class HausMenu : MonoBehaviour
     {
-        static readonly string[] Tests={"Haus Adaptive","Haus Walk","Haus Previous","Tree creature","Haus Motion","Lioness","Church ruin","Haus HD","Haus HD near","Haus 750","Haus Fine","Church Fine","Church 750","Haus Indexed","Church Indexed","Church Near","MMA (MINT)","Church Smooth"};
+        internal static readonly int[] Scenes={RigsPlayer.ChurchFlow,RigsPlayer.HausFlow,RigsPlayer.LionessFlow,3,16};
+        internal static readonly string[] Names={"Church ruin","Haus","Lioness","Tree creature","MMA"};
+        static int Index(int id)=>System.Array.IndexOf(Scenes,id);
+        int sceneIndex;
+        List<string> extra=new List<string>();
+        string custom=>sceneIndex<Scenes.Length?null:extra[sceneIndex-Scenes.Length];
+        int choice=>custom==null?Scenes[sceneIndex]:customChoice;
+        int customChoice=-1;
+        string message;
+        string DisplayName(string path){
+            var label=Path.GetFileNameWithoutExtension(path);
+            return label.Length<=16?label:label.Substring(0,14)+"..";
+        }
+        void SelectScene(int index){
+            sceneIndex=index;message=null;
+            if(custom!=null){
+                customChoice=SceneLibrary.Preset(custom);
+                link=0;stream=false;
+            }
+        }
         static readonly string[] Links={"Local","PC direct","Wi-Fi   50 Mbps","4G   12 Mbps","Weak   4 Mbps"};
         static readonly string[] Delays={"","","20 ms  +/- 6 ms","60 ms  +/- 20 ms","120 ms  +/- 45 ms"};
-        int link;
+        int link,fidelity;
+        static readonly string[] Quality={"Adaptive  750","High  1008","Ultra  1296"};
+        static readonly string[] MovieQuality={"62k splats","100k splats","150k splats"};
+        // Where the detailed splats go. The total stays the same.
+        internal static readonly string[] Priorities={"Balanced","Range   far","FOV   wide"};
+        static readonly string[] PriorityHints={"Balanced: close surfaces and view center first.","Range: detail reaches further, close is softer.","FOV: detail fills the edges, center is softer."};
+        int priority;
         static readonly float[] Scales={.1f,.25f,.5f,.75f,1f,1.25f,1.5f,2f,3f,5f,10f};
         static readonly Color Ink=new Color32(9,27,34,255),Mint=new Color32(115,235,194,255),
             White=new Color32(238,250,251,255),Muted=new Color32(166,201,211,255);
@@ -28,9 +53,9 @@ namespace RigsV6
         readonly List<Vector2> uv=new List<Vector2>(1024);
         readonly List<Color32> colors=new List<Color32>(1024);
         readonly List<int> indices=new List<int>(1536);
-        static readonly string[] Fields={"Test","Source","Scale"};
+        static readonly string[] Fields={"Scene","Source","Scale","Quality","Detail"};
         bool pressed,confirm,cancel,axisHeld,stream;
-        int choice,line;
+        int line;
         float committed=1;
         float next;
         public bool Blocked{get;private set;}
@@ -78,44 +103,61 @@ namespace RigsV6
             if(!open){if(root)root.SetActive(false);return;}
             if(!root)Build();
             pointer.Reset();hover=-1;
-            choice=p.Test;stream=p.Streaming;link=stream?p.Simulation+1:0;line=0;axisHeld=true;
+            extra=SceneLibrary.Discover(SceneLibrary.Folder);
+            fidelity=p.Fidelity;priority=(int)p.Priority;stream=p.Streaming;link=stream?p.Simulation+1:0;line=0;axisHeld=true;
+            int local=extra.IndexOf(p.UserScene);
+            SelectScene(local>=0?Scenes.Length+local:Mathf.Max(0,Index(p.Test)));
+            Debug.Log($"RIGS library {extra.Count} additional files");
             root.transform.SetPositionAndRotation(transform.position+transform.forward*1.03f,transform.rotation);
             root.SetActive(true);Paint();
             Debug.Log("Haus menu open");
         }
         void Paint(){
-            font.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 <>.,:!?+-/()",48);
+            font.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 <>.,:!?+-/()_"+(custom==null?"":DisplayName(custom))+(p.UserScene==null?"":DisplayName(p.UserScene)),48);
             mat.mainTexture=font.material.mainTexture;
             verts.Clear();indices.Clear();uv.Clear();colors.Clear();
-            Quad(-416,-284,416,284,Ink);Quad(-416,276,416,284,Mint);
-            Write("RIGS   /   Splat viewer",-366,220,43,White);
-            Write("Pinch / trigger",366,220,29,Mint,true);
-            for(int i=0;i<3;i++){
-                float h=126-i*90;
-                Quad(-382,h-40,382,h+40,i==line?Mint:new Color32(23,51,61,255));
+            Quad(-416,-329,416,329,Ink);Quad(-416,321,416,329,Mint);
+            Write("RIGS   /   Flow",-366,265,43,White);
+            Write("Pinch / trigger",366,265,29,Mint,true);
+            const float half=HausPointer.RowHalf;
+            for(int i=0;i<Fields.Length;i++){
+                float h=HausPointer.RowY(i);
+                Quad(-382,h-half,382,h+half,i==line?Mint:new Color32(23,51,61,255));
                 var color=i==line?Ink:White;
                 Write(Fields[i],-354,h,32,color);
-                string value=i==0?Tests[choice]:i==1?Links[link]:Scale.ToString("0.##")+"x";
-                Quad(-174,h-40,-86,h+40,hover==i*2?HausPointer.Amber:new Color32(38,78,87,255));
-                Quad(294,h-40,382,h+40,hover==i*2+1?HausPointer.Amber:new Color32(38,78,87,255));
+                string value=i==0?(custom==null?Names[sceneIndex]:DisplayName(custom)):i==1?Links[link]:i==3?(choice==16?MovieQuality[fidelity]:choice==3?"Animation":choice==5?"Static":Quality[fidelity]):i==4?(choice>=18?Priorities[priority]:"Spatial scans only"):Scale.ToString("0.##")+"x";
+                Quad(-174,h-half,-86,h+half,hover==i*2?HausPointer.Amber:new Color32(38,78,87,255));
+                Quad(294,h-half,382,h+half,hover==i*2+1?HausPointer.Amber:new Color32(38,78,87,255));
                 Write("<",-142,h,43,hover==i*2?Ink:White);
                 Write(">",326,h,43,hover==i*2+1?Ink:White);
                 Write(value,-55,h,32,color);
             }
             string description=p.Failed?"Load failed. Check source and apply to retry.":link>1?"PC simulation   /   "+Delays[link]:!p.Ready?"Loading splats...":
-                (p.Streaming?"Streaming":"On headset")+"    /    "+Tests[p.Test]+"    /    "+p.visibleBudget/1000+"k";
-            if(!stream&&!File.Exists(Path.Combine(Application.persistentDataPath,RigsPlayer.Files[choice])))description="Missing local file. Select PC direct.";
-            Write(description,-364,-139,27,Muted);
-            Quad(-382,-258,-10,-178,hover==6?HausPointer.Amber:new Color32(38,78,87,255));
-            Quad(10,-258,382,-178,hover==7?HausPointer.Amber:Mint);
-            Write("Cancel   (B)",-281,-218,33,hover==6?Ink:White);
-            Write("Apply   (A)",118,-218,33,Ink);
+                (p.Streaming?"Streaming":"On headset")+"    /    "+(p.UserScene!=null?DisplayName(p.UserScene):Index(p.Test)<0?"Benchmark":Names[Index(p.Test)])+"    /    "+p.visibleBudget/1000+"k";
+            if(fidelity>0&&choice>=18&&!p.Failed)description="62.5k target   /   May fall below 40 fps";
+            if(fidelity>0&&choice==16&&!p.Failed)description="More splats and pixels   /   Lower frame rate";
+            if(line==4&&choice>=18&&!p.Failed)description=PriorityHints[priority];
+            if(choice<0)description="Unsupported or incomplete RIGS file.";
+            else if(!stream&&!File.Exists(custom??SceneLibrary.FileFor(choice)))description="Missing local file. Select PC direct.";
+            else if(message!=null)description=message;
+            Write(description,-364,-184,27,Muted);
+            Quad(-382,-303,-10,-223,hover==HausPointer.Cancel?HausPointer.Amber:new Color32(38,78,87,255));
+            Quad(10,-303,382,-223,hover==HausPointer.Apply?HausPointer.Amber:Mint);
+            Write("Cancel   (B)",-281,-263,33,hover==HausPointer.Cancel?Ink:White);
+            Write("Apply   (A)",118,-263,33,Ink);
             mesh.Clear();mesh.SetVertices(verts);mesh.SetColors(colors);mesh.SetUVs(0,uv);
             mesh.SetTriangles(indices,0,true);
         }
         void Adjust(int direction){
-            if(line==0)choice=(choice+direction+Tests.Length)%Tests.Length;
-            if(line==1){link=(link+direction+Links.Length)%Links.Length;stream=link>0;}
+            message=null;
+            if(line==0){
+                int total=Scenes.Length+extra.Count;
+                SelectScene((sceneIndex+direction+total)%total);
+            }
+            if(line==1&&custom!=null)message="Folder scenes use local playback.";
+            else if(line==1){link=(link+direction+Links.Length)%Links.Length;stream=link>0;}
+            if(line==3&&(choice>=18||choice==16))fidelity=(fidelity+direction+Quality.Length)%Quality.Length;
+            if(line==4&&choice>=18)priority=(priority+direction+Priorities.Length)%Priorities.Length;
             if(line==2){
                 for(int n=0;n<Scales.Length;n++){
                     float candidate=Scales[direction>0?n:Scales.Length-1-n];
@@ -128,17 +170,19 @@ namespace RigsV6
             float old=Scale;Scale=value;viewer.ScaleBy(Scale/old);
         }
         void Apply(){
-            if(!stream&&!File.Exists(Path.Combine(Application.persistentDataPath,RigsPlayer.Files[choice]))){
+            if(choice<0||!stream&&!File.Exists(custom??SceneLibrary.FileFor(choice))){
                 Paint();return;
             }
             committed=Scale;
             int profile=Mathf.Max(0,link-1);
-            bool reload=profile!=p.Simulation||choice!=p.Test||stream!=p.Streaming||p.Failed||!p.Ready;
+            bool reload=custom!=p.UserScene||fidelity!=p.Fidelity||profile!=p.Simulation||choice!=p.Test||stream!=p.Streaming||p.Failed||!p.Ready;
+            p.Priority=(DetailPriority)priority;
             if(reload){
                 viewer.Recenter();
-                p.Choose(choice,stream,profile);
+                p.Fidelity=fidelity;
+                p.Choose(choice,stream,profile,custom);
             }
-            Debug.Log($"Haus menu apply test={choice} stream={stream} sim={profile} scale={Scale}");
+            Debug.Log($"Haus menu apply test={choice} stream={stream} sim={profile} scale={Scale} detail={p.Priority}");
             Toggle(false);
         }
         void Update(){
@@ -164,13 +208,13 @@ namespace RigsV6
             if(p.MenuOpen){
                 int hit=pointer.Point(out bool click);
                 if(hit!=hover){hover=hit;Paint();}
-                if((menu&&!pressed)||(b&&!cancel)||(click&&hit==6)){Resize(committed);Toggle(false);}
-                else if((a&&!confirm)||(click&&hit==7))Apply();
-                else if(click&&hit>=0&&hit<6){line=hit/2;Adjust((hit&1)==0?-1:1);}
+                if((menu&&!pressed)||(b&&!cancel)||(click&&hit==HausPointer.Cancel)){Resize(committed);Toggle(false);}
+                else if((a&&!confirm)||(click&&hit==HausPointer.Apply))Apply();
+                else if(click&&hit>=0&&hit<HausPointer.Cancel){line=hit/2;Adjust((hit&1)==0?-1:1);}
                 else if(stick.sqrMagnitude<.09f)axisHeld=false;
                 else if(stick.sqrMagnitude>.4f&&!axisHeld){
                     axisHeld=true;
-                    if(Mathf.Abs(stick.y)>Mathf.Abs(stick.x)){line=(line+(stick.y>0?2:1))%3;Paint();}
+                    if(Mathf.Abs(stick.y)>Mathf.Abs(stick.x)){line=(line+(stick.y>0?Fields.Length-1:1))%Fields.Length;Paint();}
                     else Adjust(stick.x>0?1:-1);
                 }
             }else if(menu&&!pressed||p.Failed&&!Blocked&&Time.unscaledTime>=next){
@@ -183,9 +227,9 @@ namespace RigsV6
         void OnDestroy(){pointer?.Dispose();if(root)Destroy(root);if(mesh)Destroy(mesh);if(mat)Destroy(mat);}
         IEnumerator Check(){
             while(!p.Ready||p.gpu.Passes<170)yield return null;
-            foreach(int id in new[]{1,2,3,5,6,4,0}){
-                foreach(int src in id==0?new[]{0,1,2,3,4}:new[]{0,1}){
-                    Toggle(true);choice=id;link=src;stream=src>0;line=2;
+            foreach(int id in Scenes){
+                foreach(int src in id==RigsPlayer.ChurchFlow?new[]{0,1,2,3,4}:new[]{0,1}){
+                    Toggle(true);sceneIndex=Index(id);link=src;stream=src>0;line=2;
                     Adjust(Scale==1?1:-1);
                     yield return new WaitForSecondsRealtime(.35f);
                     double began=Time.realtimeSinceStartupAsDouble;
@@ -202,7 +246,7 @@ namespace RigsV6
                     Debug.Log($"Haus CHECK test={p.Test} usb={p.Streaming} count={count} sim={p.Simulation} delay={srcData.WaitMs} ms={(Time.realtimeSinceStartupAsDouble-began)*1000:F0} bytes={p.NetworkBytes} frame={p.DisplayedFrame} scale={Scale}");
                 }
             }
-            Toggle(true);choice=0;link=0;stream=false;Resize(1);Apply();
+            Toggle(true);sceneIndex=0;link=0;stream=false;Resize(1);Apply();
             Debug.Log("Haus CHECK done");
         }
     }

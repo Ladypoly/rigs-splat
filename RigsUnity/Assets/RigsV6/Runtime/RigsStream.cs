@@ -74,6 +74,12 @@ namespace RigsV6
                 using var source=new RangeSource(url,folder,stop.Token,localPath,simulation);
                 Source=source;
                 clip=RigsClip.Open(null,source,dense);
+                if(clip.mint!=null){
+                    PeakBytes=2L*clip.mint.MaxWords*4;
+                    clip.mint.ReadNext(source);InitialBytes=source.Bytes;ready=true;
+                    while(!closed)if(!clip.mint.ReadNext(source))wake.WaitOne();
+                    return;
+                }
                 if(clip.Movie){ReadMovie(source);return;}
                 if(clip.spatial!=null){
                     InitialBytes=source.Bytes;
@@ -164,6 +170,12 @@ namespace RigsV6
             PeakBytes=Math.Max(PeakBytes,bytes+clip.pages.parent.Length+table.Length*4);
         }
         public bool Show(int frame){
+            if(clip.mint!=null){
+                bool shown=clip.mint.Show(frame);
+                if(shown)present=frame;
+                lock(gate)if(!closed&&failure==null)wake.Set();
+                return shown;
+            }
             if(clip.Movie){
                 lock(gate){target=frame;return present==frame;}
             }
@@ -198,6 +210,10 @@ namespace RigsV6
             });
         }
         public void Upload(RigsGpu gpu){
+            if(clip.mint!=null){
+                if(clip.mint.Upload())lock(gate)if(!closed&&failure==null)wake.Set();
+                return;
+            }
             if(clip.Movie){
                 lock(gate){
                     if(target==present||movies.Count==0||failure!=null)return;

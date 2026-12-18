@@ -29,12 +29,12 @@ def records(path):
     finally:rows._mmap.close()
     return out
 
-def bake(source,base,dest):
+def bake(source,base,dest,*,middle=None):
     h,levels=old(base)
-    middle=dest.parent/'middle.ply'
+    if middle is None:middle=dest.parent/'middle.ply'
     if not middle.exists():transform(source,middle,'--decimate-adaptive','750000')
     levels+=[records(middle),records(source)]
-    assert list(map(len,levels))==[50000,200000,750000,3000000] and h['sourceCount']==3000000
+    assert list(map(len,levels))==[50000,200000,750000,h['sourceCount']] and h['sourceCount']>=750000
     xyz=[a[:,:12].copy().view('<f4') for a in levels]
     pages=[];bounds=[]
     def split(ids,depth):
@@ -72,7 +72,7 @@ def bake(source,base,dest):
             for block in pool.map(encode,groups):
                 sizes.append(len(block));f.write(block)
             print('level',level,len(sourceRows),max(map(len,groups)),f.tell(),flush=True)
-    index=dict(profile='spatial-gs-1',sourceCount=3000000,rest=45,frames=1,fps=1,center=h['center'],radius=h['radius'],
+    index=dict(profile='spatial-gs-1',sourceCount=h['sourceCount'],rest=45,frames=1,fps=1,center=h['center'],radius=h['radius'],
         sizes=sizes,counts=counts,cells=len(pages),boxes=[round(v,6) for v in bounds],space='PLY',codec='zlib-planes')
     meta=json.dumps(index,separators=(',',':'),allow_nan=False).encode()
     import shutil

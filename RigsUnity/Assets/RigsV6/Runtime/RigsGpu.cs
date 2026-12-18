@@ -28,6 +28,10 @@ namespace RigsV6
             public int width,height,frame,limit;
             // Multiview broadcasts one instance. SPI uses an instance per eye.
             public bool instanced;
+#if UNITY_EDITOR
+            // Permit independent lighting measurements with a fixed projection and order.
+            internal Vector3? lightProbe;
+#endif
         }
         public readonly RigsClip clip;
         public readonly int capacity;
@@ -40,6 +44,12 @@ namespace RigsV6
         readonly ComputeShader shader;
         readonly MaterialPropertyBlock properties=new MaterialPropertyBlock();
         readonly int movieExpand,spatialCut,staticCut,staticExpand,clear,classify,budget,offsets,expand,histogram,prefix,scatter;
+        readonly int crossings;
+        readonly ComputeShader mintShader;
+        readonly int mintExpand;
+        readonly bool silk;
+        Vector3 lightEye;
+        float lightTime=-1;
         int previous=-1;
         public static Matrix4x4 Model(RigsClip clip,Matrix4x4 localToWorld)
         {
@@ -90,8 +100,15 @@ namespace RigsV6
         {
             if(!SystemInfo.supportsComputeShaders||!SystemInfo.supportsInstancing||!SystemInfo.supportsIndirectArgumentsBuffer)
                 throw new NotSupportedException("RIGS requires compute, instancing and indirect draws");
-            clip=data;capacity=Mathf.Clamp(maxVisible,25000,200000);
+            clip=data;capacity=data.mint!=null?data.mint.Budget:Mathf.Clamp(maxVisible,25000,200000);
+            if(data.mint!=null){
+                mintShader=Resources.Load<ComputeShader>("RigsMovie");
+                if(!mintShader)throw new InvalidOperationException("RigsMovie compute shader is missing");
+                mintExpand=mintShader.FindKernel("MintExpand");
+            }
             shader=compute;
+            silk=data.spatial?.Silk==true;
+            crossings=silk?shader.FindKernel("SoftenCrossings"):-1;
             movieExpand=shader.FindKernel("MovieExpand");
             spatialCut=shader.FindKernel("SpatialCut");staticCut=shader.FindKernel("StaticCut");staticExpand=shader.FindKernel("StaticExpand");
             clear=shader.FindKernel("Clear");classify=shader.FindKernel("Classify");budget=shader.FindKernel("Budget");
@@ -112,7 +129,8 @@ namespace RigsV6
                 hist=new ComputeBuffer(32*((capacity+127)/128),4);
                 // Preserve the regular indirect counters for readback. The second command
                 // addresses an indexed stream of quads with a single instance per eye.
-                if(data.Movie)movieWords=data.records;
+                if(data.mint!=null){data.mint.Create();material.EnableKeyword("RIGS_MIP");BufferBytes=data.mint.Bytes;}
+                else if(data.Movie)movieWords=data.records;
                 bool indexed=data.Movie||data.spatial?.Efficient==true;
                 args=new ComputeBuffer(indexed?9:4,4,ComputeBufferType.IndirectArguments);
                 args.SetData(new uint[indexed?9:4]);
@@ -138,11 +156,15 @@ namespace RigsV6
                     probe.SetPixels32(rgba,layer);
                 }
                 probe.Apply(false,true);
-                BufferBytes=(indices==null?0:indices.count*4)+(long)a[0]*a[1]*a[2]*4;
+                BufferBytes+=(indices==null?0:indices.count*4)+(long)a[0]*a[1]*a[2]*4;
                 foreach(var b in new[]{records,clusters,pose,box,bins,cut,rows,keys,sorted,hist,args})
                     BufferBytes+=(long)b.count*b.stride;
                 properties.SetInteger("_RowCapacity",capacity);
                 properties.SetTexture("_Probe",probe);
+                if(silk){
+                    material.EnableKeyword("RIGS_SILK");
+                    material.SetBuffer("_SoftColor",keys);
+                }
                 material.SetBuffer("_SplatData",rows);material.SetBuffer("_Order",sorted);
                 data.records=null;data.clusters=null;data.atlas=null;
             }catch{Dispose();throw;}
@@ -150,13 +172,27 @@ namespace RigsV6
         public void Prepare(ComputeCommandBuffer cmd,Request r)
         {
             EyeWidth=r.width;
+            if(clip.mint!=null&&clip.mint.Front==null)return;
             clip.spatial?.RefreshTurn(this,r);
+            var light=.5f*(r.left.camera+r.right.camera);
+#if UNITY_EDITOR
+            if(r.lightProbe.HasValue){light=r.lightProbe.Value;refresh=true;}
+#endif
+            if(silk){
+                float now=clip.spatial.Clock;
+                Vector3 p=light;
+                float dt=now-lightTime;
+                if(lightTime<0||dt<0||dt>.1f||(lightEye-p).sqrMagnitude>.0625f)lightEye=p;
+                else lightEye=Vector3.Lerp(lightEye,p,1-Mathf.Exp(-dt/.024f));
+                if((lightEye-p).sqrMagnitude<1e-8f)lightEye=p;
+                lightTime=now;light=lightEye;
+            }
             if(compact&&clip.spatial!=null){
                 // Reproject every frame. Reuse shared color and depth order for tiny head jitter.
                 Vector3 eye=Motion?(r.left.camera+r.right.camera)*.5f:r.left.camera,look=((Vector3)r.left.depth).normalized;
                 // Static radial order is invariant under pure rotation. Keep projection live in both eyes.
                 bool fine=clip.spatial.Surface;
-                if(!refresh&&(fine||r.limit==lastBudget)&&(eye-lastEye).sqrMagnitude<(fine?.000729f:Motion?.000036f:.000225f)&&Vector3.Dot(look,lastLook)>(Motion?.999f:.99992f))return;
+                if(!refresh&&(!silk||lightEye==eye)&&(fine||r.limit==lastBudget)&&(eye-lastEye).sqrMagnitude<(clip.spatial.Steady?.000016f:fine?.000729f:Motion?.000036f:.000225f)&&Vector3.Dot(look,lastLook)>(Motion?.999f:.99992f))return;
                 refresh=false;lastEye=eye;lastLook=look;lastBudget=r.limit;
             }
             var h=clip.info;
@@ -164,11 +200,14 @@ namespace RigsV6
                 if(!clip.IsStatic)cmd.SetBufferData(pose,clip.poses[r.frame]);
                 cmd.SetBufferData(box,clip.bounds[r.frame]);previous=r.frame;
             }
-            int limit=Mathf.Clamp(r.limit,25000,capacity);
+            int limit=clip.mint!=null?capacity:Mathf.Clamp(r.limit,25000,capacity);
             if(clip.spatial?.Adaptive==true)limit=capacity;
             else if(Motion)limit=Math.Min(capacity,Math.Max(limit,Math.Min(limit+4096,clip.spatial.Selected)));
             int blocks=(limit+127)/128;
             int groups=Motion?Math.Max(1,clip.spatial.Mapped):clip.Groups;
+            int bits=clip.mint!=null?15:Motion?clip.spatial.DepthBits:13;
+            cmd.SetComputeIntParam(shader,"_DepthBits",bits);
+            cmd.SetComputeFloatParam(shader,"_Stagger",clip.spatial?.Stagger??0);
             cmd.SetComputeIntParam(shader,"_Groups",groups);
             cmd.SetComputeIntParam(shader,"_Limit",limit);
             cmd.SetComputeIntParam(shader,"_BlockCount",blocks);
@@ -185,7 +224,21 @@ namespace RigsV6
                 if(k!=expand)Bind(k,"_Bins",bins);
                 cmd.DispatchCompute(shader,k,n,1,1);
             }
-            if(clip.Movie){
+            if(clip.mint!=null){
+                cmd.SetComputeIntParam(mintShader,"_Limit",limit);
+                cmd.SetComputeIntParam(mintShader,"_Copies",r.instanced?2:1);
+                cmd.SetComputeIntParam(mintShader,"_Time",clip.mint.Time);
+                cmd.SetComputeVectorParam(mintShader,"_Viewer",.5f*(r.left.camera+r.right.camera));
+                cmd.SetComputeVectorParam(mintShader,"_AxisX",new Vector4(h.axes[0],h.axes[1],h.axes[2]));
+                cmd.SetComputeVectorParam(mintShader,"_AxisY",new Vector4(h.axes[3],h.axes[4],h.axes[5]));
+                cmd.SetComputeVectorParam(mintShader,"_AxisZ",new Vector4(h.axes[6],h.axes[7],h.axes[8]));
+                cmd.SetComputeBufferParam(mintShader,mintExpand,"_Movie",clip.mint.Front);
+                cmd.SetComputeBufferParam(mintShader,mintExpand,"_Rows",rows);
+                cmd.SetComputeBufferParam(mintShader,mintExpand,"_OutKeys",keys);
+                cmd.SetComputeBufferParam(mintShader,mintExpand,"_Bins",bins);
+                cmd.SetComputeBufferParam(mintShader,mintExpand,"_Args",args);
+                cmd.DispatchCompute(mintShader,mintExpand,blocks,1,1);
+            }else if(clip.Movie){
                 cmd.SetComputeIntParam(shader,"_Count",h.count);
                 cmd.SetComputeVectorParam(shader,"_Viewer",.5f*(r.left.camera+r.right.camera));
                 Bind(movieExpand,"_Records",records);Bind(movieExpand,"_Rows",rows);
@@ -196,6 +249,7 @@ namespace RigsV6
                 cmd.SetComputeIntParam(shader,"_Count",h.count);
                 cmd.SetComputeIntParam(shader,"_Rest",h.rest);
                 cmd.SetComputeVectorParam(shader,"_Viewer",.5f*(r.left.camera+r.right.camera));
+                cmd.SetComputeVectorParam(shader,"_LightEye",light);
                 if(clip.spatial==null){
                     Bind(staticCut,"_Bounds",box);Bind(staticCut,"_Cut",cut);Bind(staticCut,"_Args",args);Run(staticCut);
                 }else{
@@ -204,7 +258,7 @@ namespace RigsV6
                     Bind(spatialCut,"_Cut",cut);Bind(spatialCut,"_Args",args);Run(spatialCut);
                 }
                 Bind(staticExpand,"_Records",records);Bind(staticExpand,"_Cut",cut);
-                Bind(staticExpand,"_Rows",rows);Bind(staticExpand,"_OutKeys",keys);
+                Bind(staticExpand,"_Rows",rows);Bind(staticExpand,"_OutKeys",bits==20?sorted:keys);
                 cmd.DispatchCompute(shader,staticExpand,groups,1,1);
             }else{
                 int right=0;
@@ -227,8 +281,12 @@ namespace RigsV6
                 cmd.EndSample("RIGS expand");
             }
             cmd.BeginSample("RIGS shared radix sort");
-            var src=keys;var dst=sorted;
-            for(int shift=0;shift<=8;shift+=4){
+            // With four passes, expansion writes into sorted first so the final
+            // pass lands in the same buffer used by both eyes. No extra copy.
+            var src=bits==20?sorted:keys;var dst=bits==20?keys:sorted;
+            int digitWidth=bits==13?4:5;
+            for(int pass=0;pass<(bits==20?4:3);pass++){
+                int shift=pass*digitWidth;
                 cmd.SetComputeIntParam(shader,"_Shift",shift);
                 Bind(histogram,"_InKeys",src);Bind(histogram,"_Hist",hist);Run(histogram,blocks);
                 Bind(prefix,"_Hist",hist);cmd.DispatchCompute(shader,prefix,1,1,1);
@@ -236,12 +294,23 @@ namespace RigsV6
                 (src,dst)=(dst,src);
             }
             cmd.EndSample("RIGS shared radix sort");
+            if(silk){
+                cmd.BeginSample("RIGS depth crossings");
+                cmd.SetComputeFloatParam(shader,"_LightClock",clip.spatial.Clock+1);
+                cmd.SetComputeFloatParam(shader,"_LightDuration",clip.spatial.Duration);
+                Bind(crossings,"_InKeys",sorted);Bind(crossings,"_Rows",rows);Bind(crossings,"_OutKeys",keys);
+                Run(crossings,blocks);
+                cmd.EndSample("RIGS depth crossings");
+            }
         }
         public void Draw(RasterCommandBuffer cmd,Request r,bool layers=false)
         {
+            if(clip.mint!=null)properties.SetFloat("_MovieRadius",Application.isMobilePlatform?2.2f:3f);
             if(Motion){
+                properties.SetFloat("_Core",clip.spatial.Core);
+                properties.SetFloat("_Flow",clip.spatial.Flow?1:0);
                 properties.SetFloat("_TransitionTime",clip.spatial.Clock+1);
-                properties.SetFloat("_FadeDuration",clip.spatial.Duration);
+                properties.SetFloat("_FadeDuration",clip.spatial.Duration-clip.spatial.Stagger);
                 properties.SetFloat("_Surface",clip.spatial.Near?3:clip.spatial.Surface?(clip.info.rest==24?2:1):0);
             }
             properties.SetMatrix("_Clip0",r.left.vp);properties.SetMatrix("_Clip1",r.right.vp);
@@ -266,7 +335,7 @@ namespace RigsV6
         {
             records?.Release();clusters?.Release();pose?.Release();box?.Release();bins?.Release();cut?.Release();
             rows?.Release();keys?.Release();sorted?.Release();hist?.Release();args?.Release();
-            indices?.Release();CoreUtils.Destroy(layerCounter);CoreUtils.Destroy(material);CoreUtils.Destroy(probe);
+            indices?.Release();clip.mint?.Dispose();CoreUtils.Destroy(layerCounter);CoreUtils.Destroy(material);CoreUtils.Destroy(probe);
         }
     }
 }

@@ -2,7 +2,7 @@
 
 A Unity renderer and capture toolkit for animated Gaussian splats and large static scans. RIGS v6 streams geometry in pages so a scene can hold millions of splats while each frame draws a smaller selection.
 
-[Unity runtime](RigsUnity/Assets/RigsV6/Runtime) · [Church Smooth results](QUEST-SMOOTH.md) · [Static converter](gs_import/convert.py) · [Animated v6](RIGS6.md) · [v4 Adaptive](RIGS4-ADAPTIVE.md)
+[Unity runtime](RigsUnity/Assets/RigsV6/Runtime) · [Quest 2 comparison](QUEST-SILK-DEVICE.md) · [Range and FOV detail](QUEST-PRIORITY.md) · [Silk vs Flow on PC](QUEST-SILK.md) · [Church Flow results](QUEST-FLOW.md) · [Church Detail results](QUEST-DETAIL.md) · [Church Steady results](QUEST-STEADY.md) · [Static converter](gs_import/convert.py) · [Animated v6](RIGS6.md) · [v4 Adaptive](RIGS4-ADAPTIVE.md)
 
 ## Run a scene on PC
 
@@ -16,17 +16,48 @@ Use Unity **6000.3.21f1** with a compute-capable GPU. The tested configuration u
    ```
 
 2. Open **RigsUnity** in Unity Hub. Let the initial import finish.
-3. Choose **RIGS → Play Quest 2 simulator**. The Game view starts in **Smooth**. When the Church archive is absent, the Church presets use the generated courtyard.
-4. Switch between **Smooth** and **Church Near** without moving the camera. Look at transitions across the walls as you walk and turn.
+3. Choose **RIGS → Play Quest 2 simulator**. The first scene is Church ruin. If its archive is absent, the generated courtyard stands in for Church.
+4. Choose **Church ruin**, **Haus**, **Lioness**, **Tree creature** or **MMA**. The scans use Flow automatically. The two animations use their own playback formats. Press **G** in Church to inspect the grass corner. The [Silk comparison](QUEST-SILK.md) runs separately as a PC benchmark.
 
 | Control | Action |
 | --- | --- |
 | Mouse drag / wheel | Look around / adjust field of view |
 | W A S D / Q E | Move horizontally / lower or raise the camera |
 | Left Shift / R | Move faster / return to the start |
+| G | Jump to the grass corner in the Church scan |
+| F | Cycle the detail priority: Balanced, Range, FOV |
+| Space | Pause or resume an animation |
 | Tab / H | Toggle stereo view / hide the controls |
 
 The simulator renders both eyes at 750 × 824 with a shared selection and a 50,000–62,500 splat budget. Its frame rate depends on your PC. Use the headset for actual GPU, thermal and frame pacing measurements.
+
+## Quest scene menu
+
+Open **RIGS** (`com.sidequest.rigs`). Choose **Scene**, **Source**, **Scale**, **Quality** and **Detail**, then apply. Walking and height changes reach 0.975 and 0.60 metres per second at full input. Physical head tracking, snap turns and two-hand manipulation retain their original response.
+
+| Scene | File on Quest | PC path under outputs |
+| --- | --- | --- |
+| Church ruin | Church-Refit.rigs | DetailPC/Church-Refit.rigs |
+| Haus | Haus-Spatial.rigs | Spatial/Haus-Spatial.rigs |
+| Lioness | Lioness-Spatial.rigs | Motion/scans/Lioness-Spatial.rigs |
+| Tree creature | Perch-v6.rigs | V6/Perch-v6.rigs |
+| MMA | mma.rigs | MMA/mma.rigs |
+
+For a local library, launch RIGS once and copy the converted files into **Internal shared storage → Android → media → com.sidequest.rigs → RIGS** over USB. Reopen the menu to rescan this folder. The five names above have predefined camera placements. Additional RGS6 archives appear by filename after the five built-in choices. Keep an independent backup of files on your PC. The previous RIGS Haus package has separate data.
+
+The viewer selects Flow for spatial scans and the existing mobile playback for static, tree and frame archives. Additional files use a generic initial placement. User-added scenes are local only. The supplied `mma.rigs` uses a fitted floor correction in the viewer. The archive itself stays unchanged.
+
+| Spatial quality | Requested Quest 2 eye width | Selection policy |
+| --- | ---: | --- |
+| Adaptive | 750 px | 50,000–62,500 based on motion and GPU pressure |
+| High | 1,008 px | 62,500 target with reduced foveation |
+| Ultra | 1,296 px | 62,500 target with foveation disabled |
+
+**Detail** decides where a spatial scan spends its splats. **Balanced** is the default and unchanged. **Range** moves detail further away. **FOV** spreads it towards the edges of the view. All three use the same splat budget, and switching does not reload the scan. [PC results and limits](QUEST-PRIORITY.md). The `RIGS.apk` built on 17 December predates this row.
+
+Conversion runs on the PC. Local playback checks the shared folder first and falls back to this app's data directory. Streaming fetches byte ranges from `python spatial_server.py --quest` over the USB reverse mapping for TCP 8807. Only converted files are served. The spatial archives preserve every source splat at the finest level in packed form. Treat them as sensitive when the scan itself is private.
+
+For [Lioness](https://superspl.at/scene/7e4e9bcb) by Spenser Dickerson (CC Attribution), run `python gs_import/scan_archives.py lioness` to prepare the static tiers and `python gs_import/lioness_flow.py "path/to/Lioness (Panthera Spelaea).zip"` with the same scan. The spatial file has 1,024 cells and 1,855,777 finest-level splats. With all five files present, the Unity batch method `RigsV6.Editor.Checks.FlowMenuChecks` tests motion, pointer hits, scene changes, both eyes and animation advancement on PC.
 
 ## Convert a static scan
 
@@ -40,7 +71,7 @@ python gs_import/fixtures.py
 
 The converter produces a **static-gs-1** file with fitted detail tiers. The fixture suite exercises Gaussian PLY, compressed PLY, SPLAT, SPZ v3/v4, SOG and spherical harmonics through degree 3. Export Postshot projects to Gaussian PLY or SPZ first.
 
-The simulator's Church presets require a **spatial** archive. The courtyard generator creates one directly. The full-scan recipes in [gs_import](gs_import) use scene-specific preprocessing and camera coordinates. Renaming a static conversion will not make it spatial.
+The simulator's Church scene requires a **spatial** archive. The courtyard generator creates one directly. The full-scan recipes in [gs_import](gs_import) use scene-specific preprocessing and camera coordinates. Renaming a static conversion will not make it spatial.
 
 ## Inside the project
 

@@ -13,6 +13,8 @@ Shader "RigsV6/Surface"
    #pragma multi_compile_local _ RIGS_MOTION
    #pragma multi_compile_local _ RIGS_INDEXED
    #pragma multi_compile_local _ RIGS_SOFT
+   #pragma multi_compile_local _ RIGS_SILK
+   #pragma multi_compile_local_vertex _ RIGS_MIP
    #pragma multi_compile_local_fragment _ RIGS_LAYERS
    #pragma vertex Vert
    #pragma fragment Frag
@@ -23,17 +25,26 @@ Shader "RigsV6/Surface"
    struct Splat {float4 pos;float4 major;float4 minor;float4 color;};
    StructuredBuffer<Splat> _SplatData;
    StructuredBuffer<uint2> _Order;
+   #if defined(RIGS_SILK)
+   StructuredBuffer<uint2> _SoftColor;
+   #endif
    Texture2DArray<float4> _Probe;
    SamplerState sampler_Probe;
    float4x4 _Clip0, _Clip1;
    float4 _Camera0, _Camera1, _ScreenSizeRigs;
-   float _TransitionTime,_FadeDuration,_Surface;
+   float _Flow;
+   float _TransitionTime,_FadeDuration,_Surface,_Core;
+   float _MovieRadius;
    uint _RowCapacity;
    struct Input {uint id:SV_VertexID; uint instanceID:SV_InstanceID;};
    struct Output {
      float4 pos:SV_POSITION;
      float2 uv:TEXCOORD0;
      half4 color:TEXCOORD1;
+     #if defined(RIGS_SILK)
+       float2 otherUV:TEXCOORD2;
+       half3 correction:TEXCOORD3;
+     #endif
      UNITY_VERTEX_OUTPUT_STEREO
    };
    float3 ProbeColor(Splat s,float3 n,float3 dir)
@@ -45,6 +56,13 @@ Shader "RigsV6/Surface"
      float3 a=_Probe.SampleLevel(sampler_Probe,float3(st,index),0).rgb;
      float3 b=_Probe.SampleLevel(sampler_Probe,float3(st,min(index+1.,s.major.w*5.+4.)),0).rgb;
      return saturate(s.color.rgb+6.*s.minor.w*lerp(a*a,b*b,frac(bin)));
+   }
+   float PageWeight(float stamp)
+   {
+     float t=saturate((_TransitionTime-abs(stamp))/_FadeDuration);
+     float eased=t*t*(3.-2.*t);
+     float f=lerp(eased,t,.76*_Flow);
+     return stamp<0?1.-f:f;
    }
    Output Vert(Input input)
    {
@@ -78,6 +96,11 @@ Shader "RigsV6/Surface"
      float3 dx=mul(axes,vp[0].xyz-vp[3].xyz*(p.x/p.w))*(.5*_ScreenSizeRigs.x/p.w);
      float3 dy=mul(axes,vp[1].xyz-vp[3].xyz*(p.y/p.w))*(.5*_ScreenSizeRigs.y/p.w);
      float x=sqrt(dot(dx,dx)+.25),y=dot(dx,dy)/x,z=sqrt(max(.25,dot(dy,dy)+.25-y*y));
+     #if defined(RIGS_MIP)
+       // Conserve energy when the pixel filter widens subpixel splats.
+       float before=max(0.,dot(dx,dx)*dot(dy,dy)-dot(dx,dy)*dot(dx,dy));
+       s.color.w*=sqrt(before)/max(1e-6,x*z);
+     #endif
      float extent=max(x,length(float2(y,z)))/min(_ScreenSizeRigs.x,_ScreenSizeRigs.y);
      if(extent>=.15)return o;
      float fade=smoothstep(nearLimit,1.5*nearLimit,p.w)*(1.-smoothstep(.085,.15,extent));
@@ -118,8 +141,7 @@ Shader "RigsV6/Surface"
          // Bound fragments by post-fade opacity. Keep the same projected covariance.
          float visibility=1.;
          if(s.minor.w!=0){
-           float f=smoothstep(0.,_FadeDuration,_TransitionTime-abs(s.minor.w));
-           visibility=s.minor.w<0?1.-f:f;
+           visibility=PageWeight(s.minor.w);
          }
          float opacity=saturate(s.color.w*fade*visibility);
          #if defined(RIGS_SOFT)
@@ -127,13 +149,26 @@ Shader "RigsV6/Surface"
            // rectangle would look like a moving tile even at constant depth.
            if(opacity<.001)return o;
            radius=2.18;
-           fade*=1.+.18*visibility*(1.-visibility);
+           if(_Flow>0 && s.minor.w!=0){
+             // When two layers overlap, compensate for source-over attenuation.
+             float peak=saturate(s.color.w*fade);
+             float mixAlpha=.55*peak*4.*visibility*(1.-visibility);
+             fade=peak/max(.0001,s.color.w)*2./(1.+sqrt(1.-mixAlpha));
+           }else fade*=1.+.18*visibility*(1.-visibility);
          #else
-         if(opacity<.012)return o;
+         #if defined(RIGS_MIP)
+           if(opacity<.004)return o;
+         #else
+           if(opacity<.012)return o;
+         #endif
          float bound=sqrt(max(0.,2.*log(max(opacity*43.,1.))));
          float trimmed=min(radius,min(_Surface>1.5?1.95:2.045,max(.6,bound)));
+         #if defined(RIGS_MIP)
+           radius=min(_MovieRadius,sqrt(max(0.,2.*log(max(opacity*255.,1.)))));
+         #else
          fade*=1.+min(.045,.20*(radius-trimmed));
          radius=trimmed;
+         #endif
          #endif
        #endif
        if(radius<=.01)return o;
@@ -155,14 +190,41 @@ Shader "RigsV6/Surface"
      #endif
      #if defined(RIGS_MOTION)
        if(s.minor.w!=0){
-         float f=smoothstep(0.,_FadeDuration,_TransitionTime-abs(s.minor.w));
-         fade*=s.minor.w<0?1.-f:f;
+         fade*=PageWeight(s.minor.w);
        }
      #endif
      o.color=half4(rgb,saturate(s.color.w*fade));
      #if defined(RIGS_INDEXED)
        // Color and opacity are constant over the quad. Premultiply once per corner.
        o.color.rgb*=o.color.a;
+     #endif
+     #if defined(RIGS_SILK)
+       uint2 pairData=_SoftColor[idx];
+       if(pairData.y!=0){
+         Splat back=_SplatData[pairData.x];
+         float4 bp=mul(vp,float4(back.pos.xyz,1));
+         float3 ba=back.major.xyz,bb=back.minor.xyz;
+         float limit=cam.w*max(.01,4.*max(length(ba),length(bb)));
+         if(bp.w>limit){
+           float3x3 basis=float3x3(ba,bb,normalize(cross(ba,bb))*back.pos.w);
+           float3 sx=mul(basis,vp[0].xyz-vp[3].xyz*(bp.x/bp.w))*(.5*_ScreenSizeRigs.x/bp.w);
+           float3 sy=mul(basis,vp[1].xyz-vp[3].xyz*(bp.y/bp.w))*(.5*_ScreenSizeRigs.y/bp.w);
+           float bx=sqrt(dot(sx,sx)+.25),by=dot(sx,sy)/bx,bz=sqrt(max(.25,dot(sy,sy)+.25-by*by));
+           float major=max(bx,length(float2(by,bz)));
+           float trim=smoothstep(1.25,8.,major);
+           float size=1.+.10*trim+saturate(1.+(back.major.w+1.)*.40)*(1.-smoothstep(3.,16.,major))*(.04+.13*smoothstep(1.5,10.,length(back.pos.xyz-cam.xyz)));
+           float2 delta=(p.xy/p.w-bp.xy/bp.w)*(.5*_ScreenSizeRigs.xy/size);
+           o.otherUV=float2(delta.x/bx,(delta.y-by*delta.x/bx)/bz);
+           float vis=back.minor.w==0?1.:PageWeight(back.minor.w);
+           float peak=saturate(back.color.w*(1.+.12*trim)*smoothstep(limit,1.5*limit,bp.w)*(1.-smoothstep(.085,.15,major/min(_ScreenSizeRigs.x,_ScreenSizeRigs.y))));
+           float alpha=peak*vis*2./(1.+sqrt(1.-.55*peak*4.*vis*(1.-vis)));
+           float3 bg=back.color.rgb;
+           #if !defined(UNITY_COLORSPACE_GAMMA)
+             bg=SRGBToLinear(bg);
+           #endif
+           o.correction=(bg-rgb)*(o.color.a*alpha*asfloat(pairData.y));
+         }
+       }
      #endif
      return o;
    }
@@ -178,7 +240,14 @@ Shader "RigsV6/Surface"
          // before crossing the projected quad edge, for either eye.
          float d=dot(input.uv,input.uv);
          half w=1.-smoothstep(3.2,2.18*2.18,d);
-         return input.color*(w*(half)exp2(-.63*d));
+         half kernel=w*(half)exp2(-.63*d);
+         // Strengthen the core while preserving peak opacity and soft tails.
+         kernel+=_Core*kernel*kernel*(1.-kernel);
+         #if defined(RIGS_SILK)
+           float d2=dot(input.otherUV,input.otherUV);
+           input.color.rgb+=input.correction*((1.-smoothstep(3.2,2.18*2.18,d2))*exp2(-.63*d2));
+         #endif
+         return input.color*kernel;
        #else
          return input.color*(half)exp2(-.72134752*dot(input.uv,input.uv));
        #endif

@@ -31,7 +31,7 @@ namespace RigsV6
             adaptive=enable;
             level=(player.HighResolution||player.Residency)&&enable?9:4;good=0;hold=2;phaseTime=0;
             if(pipeline){
-                float scale=scales[level];
+                float scale=player.Fidelity==2?.90f:player.Fidelity==1?.70f:scales[level];
 #if UNITY_STANDALONE_WIN
                 if(player.Residency&&!XRSettings.isDeviceActive)scale=1f;
 #endif
@@ -39,10 +39,11 @@ namespace RigsV6
             }
             if(!enable)player.gpu.SetMotion(false);
             player.gpu.Focus(enable);
-            if(display!=null&&display.running)display.foveatedRenderingLevel=enable?1f:0f;
+            if(display!=null&&display.running)display.foveatedRenderingLevel=Foveation;
             Reset(Time.realtimeSinceStartupAsDouble);
             Debug.Log("Haus mode "+(enable?"adaptive":"walk"));
         }
+        float Foveation=>!adaptive||player.Fidelity==2?0f:player.Fidelity==1?.35f:1f;
         void Reset(double now){
             previous=start=now;
             frames=valid=slow=0;gpuTime=0;
@@ -60,7 +61,7 @@ namespace RigsV6
                 display=displays.Find(x=>x.running);
                 if(display!=null){
                     originalFoveation=display.foveatedRenderingLevel;
-                    display.foveatedRenderingLevel=adaptive?1f:0f;
+                    display.foveatedRenderingLevel=Foveation;
                 }
             }
             var hand=InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
@@ -85,7 +86,7 @@ namespace RigsV6
             if(frames<36&&!(gpu.Motion&&frames>=6&&slow>=2&&phaseTime>1.5))return;
             double fps=frames/(now-start),ms=valid>0?gpuTime/valid:0;
             var cache=gpu.clip.spatial;
-            Debug.Log($"HAUSPACE {(adaptive?"adaptive":"walk")} t={phaseTime:F2} width={gpu.EyeWidth} scale={scales[level]:F2} fps={fps:F2} slow={slow} gpu={ms:F2} ffr={gpu.FoveationSupported} budget={player.visibleBudget} original={cache.Original} missing={cache.Missing} count={cache.Selected}");
+            Debug.Log($"HAUSPACE {(adaptive?"adaptive":"walk")} t={phaseTime:F2} width={gpu.EyeWidth} scale={pipeline.renderScale:F2} fps={fps:F2} slow={slow} gpu={ms:F2} ffr={gpu.FoveationSupported} budget={player.visibleBudget} original={cache.Original} missing={cache.Missing} count={cache.Selected}");
             if(player.Residency&&(ms>12.2||slow>=2||fps<70.2))cache.ReportGpuPressure();
             if(adaptive&&!player.Residency){
                 int next=level;

@@ -20,11 +20,13 @@ namespace RigsV6
         HausResolution resolution;
         internal bool MenuOpen,Streaming,Failed;
         internal bool Tree=>choice==3;
-        internal bool ObjectScan=>choice==5;
+        internal const int ChurchFlow=18,HausFlow=19,LionessFlow=20;
+        internal bool ObjectScan=>choice==5||choice==LionessFlow;
+        internal bool Flow=>choice==ChurchFlow||choice==HausFlow||choice==LionessFlow;
         internal bool Movie=>choice==16;
-        internal bool Smooth=>choice==17||hausMode=="smoothChurch";
+        internal bool Smooth=>choice==17||choice==ChurchFlow||hausMode=="smoothChurch";
         internal bool Near=>Smooth||choice==15||hausMode=="nearChurch";
-        internal bool Indexed=>Near||choice==13||choice==14||hausMode=="leanHaus"||hausMode=="leanChurch"||hausMode=="indexed";
+        internal bool Indexed=>Flow||Near||choice==13||choice==14||hausMode=="leanHaus"||hausMode=="leanChurch"||hausMode=="indexed";
         internal bool Church=>Near||choice==14||hausMode=="leanChurch"||choice==6||choice==11||choice==12||hausMode=="fineChurch"||hausMode=="baseChurch";
         internal bool Fine=>Indexed||choice==10||choice==11||hausMode=="fineHaus"||hausMode=="fineChurch"||hausMode=="surface";
         internal bool DetailTrial=>hausMode=="smoothChurch"||hausMode=="nearChurch"||hausMode=="leanHaus"||hausMode=="leanChurch"||hausMode=="baseHaus"||hausMode=="baseChurch"||hausMode=="fineHaus"||hausMode=="fineChurch";
@@ -32,12 +34,27 @@ namespace RigsV6
         internal bool HighResolution=>choice==7||choice==8;
         internal int Test=>choice>=9?choice:Indexed?13:Fine?10:Residency?9:HighResolution||choice==2||Tree||ObjectScan||Church?choice:gpu?.clip.spatial?.Focused==false?1:gpu?.Motion==true?4:0;
         internal MotionTrial trial;
+        internal int Fidelity;
+        // A PC draws every splat of a curve-coded movie. Mobile reads a prefix of each segment.
+        int MovieSplats=>!Application.isMobilePlatform?int.MaxValue:Fidelity==2?150000:Fidelity==1?100000:62500;
+        DetailPriority priority;
+        // Applies to the open scan without a reload. Other clip types ignore it.
+        internal DetailPriority Priority{
+            get=>priority;
+            set{
+                priority=value;
+                if(gpu?.clip.spatial?.Flow==true)gpu.clip.spatial.Priority=value;
+            }
+        }
+        internal string UserScene;
+        string comparison;
         int choice=-1;
-        internal static readonly string[] Files={"Haus-Spatial.rigs","Haus-Spatial.rigs","Haus-Previous.rigs","Perch-v6.rigs","Haus-Spatial.rigs","Lioness.rigs","Church.rigs","Haus-Spatial.rigs","Haus-Spatial.rigs","Haus-Spatial.rigs","Haus-Spatial.rigs","Church-Fine.rigs","Church-Spatial.rigs","Haus-Spatial.rigs","Church-Fine.rigs","Church-Fine.rigs","mma.rigs","Church-Fine.rigs"};
-        internal static readonly string[] Paths={"spatial.rigs","spatial.rigs","baseline.rigs","tree.rigs","spatial.rigs","lioness.rigs","church.rigs","spatial.rigs","spatial.rigs","spatial.rigs","spatial.rigs","church-fine.rigs","church-spatial.rigs","spatial.rigs","church-fine.rigs","church-fine.rigs","mma.rigs","church-fine.rigs"};
+        internal static readonly string[] Files={"Haus-Spatial.rigs","Haus-Spatial.rigs","Haus-Previous.rigs","Perch-v6.rigs","Haus-Spatial.rigs","Lioness.rigs","Church.rigs","Haus-Spatial.rigs","Haus-Spatial.rigs","Haus-Spatial.rigs","Haus-Spatial.rigs","Church-Fine.rigs","Church-Spatial.rigs","Haus-Spatial.rigs","Church-Fine.rigs","Church-Fine.rigs","mma.rigs","Church-Fine.rigs","Church-Refit.rigs","Haus-Spatial.rigs","Lioness-Spatial.rigs"};
+        internal static readonly string[] Paths={"spatial.rigs","spatial.rigs","baseline.rigs","tree.rigs","spatial.rigs","lioness.rigs","church.rigs","spatial.rigs","spatial.rigs","spatial.rigs","spatial.rigs","church-fine.rigs","church-spatial.rigs","spatial.rigs","church-fine.rigs","church-fine.rigs","mma.rigs","church-fine.rigs","church-refit.rigs","spatial.rigs","lioness-spatial.rigs"};
         internal int Simulation;
-        internal void Choose(int test,bool stream,int simulation){
+        internal void Choose(int test,bool stream,int simulation,string userScene=null){
             enabled=false;
+            UserScene=userScene;comparison=null;
             Simulation=stream?simulation:0;
             choice=test;Streaming=stream;Failed=false;
             frame=0;clock=0;playing=Tree||Movie;visibleBudget=50000;
@@ -92,10 +109,37 @@ namespace RigsV6
         async void OnEnable()
         {
             if(!selection||!splatShader)return;
+            if(haus&&choice<0&&Application.platform==RuntimePlatform.Android){
+                string test=HausCompare.Mode();
+                if(QuestComparison.Match(test,out int preset,out int quality)){
+                    comparison=test;choice=preset;Fidelity=quality;
+                    Priority=QuestComparison.Detail(test);
+                    Streaming=false;playing=false;visibleBudget=50000;
+                }
+            }
+            if(haus&&choice<0&&Application.platform==RuntimePlatform.Android&&string.IsNullOrEmpty(HausCompare.Mode())){
+                // Prefer Church, then the first installed scene.
+                choice=ChurchFlow;
+                foreach(int sceneId in HausMenu.Scenes){
+                    if(!System.IO.File.Exists(SceneLibrary.FileFor(sceneId)))continue;
+                    choice=sceneId;
+                    break;
+                }
+                Streaming=HausCompare.Mode("hausSource")=="usb";
+                if(!Streaming&&!System.IO.File.Exists(SceneLibrary.FileFor(choice))){
+                    foreach(var path in SceneLibrary.Discover(SceneLibrary.Folder)){
+                        int idFromFile=SceneLibrary.Preset(path);
+                        if(idFromFile<0)continue;
+                        UserScene=path;choice=idFromFile;break;
+                    }
+                }
+                playing=Tree||Movie;visibleBudget=50000;
+            }
             if(haus&&choice>=0){
                 hausMode=Movie?"mma":choice>=9?"resident":choice==4||HighResolution?"motion":choice==0?"adaptive":choice==1?"walk":choice==2?"low":"tree";
                 compact=!Tree;
-                string path=Streaming?null:System.IO.Path.Combine(Application.persistentDataPath,Files[choice]);
+                string path=Streaming?null:UserScene??SceneLibrary.FileFor(choice);
+                if(Movie)RigsClip.MovieBudget=MovieSplats;
                 network=new RigsStream("http://127.0.0.1:8807/"+Paths[choice],Application.temporaryCachePath,choice<2||choice==4||HighResolution||Residency,detailSlots,path,Simulation);
                 return;
             }
@@ -113,15 +157,14 @@ namespace RigsV6
             bool hausQuality=false;
             if(haus){
                 var mode=HausCompare.Mode();
-                // Prefer the local exterior launch when the full Church scan is installed.
-                if(string.IsNullOrEmpty(mode)&&System.IO.File.Exists(System.IO.Path.Combine(Application.persistentDataPath,Files[15])))
-                    mode="smooth";
                 hausMode=string.IsNullOrEmpty(mode)?"motion":mode;
-                if(mode=="mma"||mode=="near"||mode=="smooth"){
-                    choice=mode=="mma"?16:mode=="smooth"?17:15;
+                if(mode=="mma"||mode=="near"||mode=="smooth"||mode=="flow"){
+                    choice=mode=="flow"?18:mode=="mma"?16:mode=="smooth"?17:15;
                     compact=true;playing=Movie;visibleBudget=50000;
                     Streaming=HausCompare.Mode("hausSource")=="usb";
-                    var file=Streaming?null:System.IO.Path.Combine(Application.persistentDataPath,Files[choice]);
+                    if(Movie&&int.TryParse(HausCompare.Mode("hausQuality"),out int level))Fidelity=Mathf.Clamp(level,0,2);
+                    var file=Streaming?null:Movie?SceneLibrary.FileFor(choice):System.IO.Path.Combine(Application.persistentDataPath,Files[choice]);
+                    if(Movie)RigsClip.MovieBudget=MovieSplats;
                     network=new RigsStream("http://127.0.0.1:8807/"+Paths[choice],Application.temporaryCachePath,!Movie,detailSlots,file);
                     return;
                 }
@@ -198,15 +241,23 @@ namespace RigsV6
                 if(!Ready){
                     var d=network.clip;
                     if(Residency&&d.spatial!=null){d.spatial.EnableResidency();d.spatial.Surface=Fine;d.spatial.Efficient=Indexed;d.spatial.Near=Near;d.spatial.Soft=d.spatial.Smooth=Smooth;compact=true;}
+                    if(Flow&&d.spatial!=null){
+                        if(comparison?.StartsWith("abSilk")==true)d.spatial.EnableSilk();
+                        else d.spatial.EnableFlow();
+                        d.spatial.PreferDetail=Fidelity>0;
+                        d.spatial.Priority=priority;
+                    }
                     gpu=new RigsGpu(d,selection,splatShader,d.spatial?.Capacity??(d.dense?200000:50000),network.Slots);
                     if(compact)gpu.Compact();
-                    if(Movie&&UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset moviePipeline)moviePipeline.renderScale=.52f;
-                    if((choice==2||ObjectScan||choice==6)&&UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset urp)
+                    if(UserScene!=null)Debug.Log("RIGS user scene ready "+System.IO.Path.GetFileName(UserScene));
+                    if(Movie&&UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset moviePipeline)moviePipeline.renderScale=d.mint==null?.52f:!Application.isMobilePlatform?1f:Fidelity==2?.9f:Fidelity==1?.7f:.52f;
+                    if((choice==2||choice==5||choice==6)&&UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset urp)
                         urp.renderScale=.42f;
                     if(choice==8&&d.spatial!=null)d.spatial.NearPriority=true;
                     if(hausMode=="focus"||hausMode=="still"||hausMode?.StartsWith("sweep")==true)gpu.Focus(true);
                     if(Residency||hausMode=="still"||hausMode=="motion"||hausMode=="sweepB"||hausMode=="routeB")gpu.SetMotion(true);
                     if(DetailTrial||hausMode=="routeA"||hausMode=="routeB")trial=new MotionTrial(hausMode);
+                    if(comparison!=null)trial=new MotionTrial(comparison);
                     if(haus&&compact&&!benchmarking&&hausMode!="low"&&d.spatial!=null)
                         resolution=new HausResolution(this,hausMode!="walk"&&hausMode!="pace",hausMode=="pace");
                     if(!benchmarking){
@@ -217,6 +268,7 @@ namespace RigsV6
                         Active.Add(this);
                     }
                     if(DetailTrial)StartCoroutine(SurfaceViews.Capture(this,hausMode));
+                    if(comparison!=null)StartCoroutine(QuestComparison.Capture(this,comparison,SceneLibrary.FileFor(choice)));
                     Debug.Log($"RIGS stream ready initial={network.InitialBytes} gpu={gpu.BufferBytes} slots={network.Slots} local={network.Source.Local} http={network.Source.Requests}");
                 }
                 resolution?.Update();
@@ -231,7 +283,7 @@ namespace RigsV6
             if(!playing)return;
             clock+=Time.deltaTime*gpu.clip.info.fps*speed;
             int advance=(int)clock;clock-=advance;
-            frame=(frame+(network==null?advance:Math.Min(1,advance)))%FrameCount;
+            frame=(frame+(network==null||gpu.clip.mint!=null?advance:Math.Min(1,advance)))%FrameCount;
             if(network!=null&&advance>0)network.Show(frame);
         }
         #if UNITY_ANDROID && !UNITY_EDITOR

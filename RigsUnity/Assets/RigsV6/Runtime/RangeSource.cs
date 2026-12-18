@@ -20,10 +20,12 @@ namespace RigsV6
         readonly int profile;
         readonly Random jitter=new Random(731);
         public long WaitMs;
-        readonly Dictionary<int,int> cached=new Dictionary<int,int>();
-        readonly Dictionary<int,long> positions=new Dictionary<int,long>();
+        readonly Dictionary<long,int> cached=new Dictionary<long,int>();
+        readonly Dictionary<long,long> positions=new Dictionary<long,long>();
         EntityTagHeaderValue etag;
-        public int Length{get;private set;}
+        // Segmented movies can exceed 2 GB. Other profiles use the bounded length.
+        public long Size{get;private set;}
+        public int Length=>(int)Math.Min(Size,int.MaxValue);
         public long Bytes;
         public int Requests,Hits;
         public bool Local=>client==null;
@@ -33,10 +35,10 @@ namespace RigsV6
             token=cancel;
             if(localPath!=null){
                 cache=new FileStream(localPath,FileMode.Open,FileAccess.Read,FileShare.Read,8192,FileOptions.RandomAccess);
-                if(cache.Length<12||cache.Length>int.MaxValue){
+                if(cache.Length<12){
                     cache.Dispose();throw new InvalidDataException("Invalid local RGS6 length");
                 }
-                Length=(int)cache.Length;
+                Size=cache.Length;
                 return;
             }
             uri=new Uri(url,UriKind.Absolute);
@@ -46,11 +48,11 @@ namespace RigsV6
             cache=new FileStream(fileName,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,8192,FileOptions.DeleteOnClose);
             client=new HttpClient(new HttpClientHandler{UseProxy=false,AllowAutoRedirect=false,UseCookies=false});
         }
-        public byte[] Read(int offset,int size,byte[] buffer=null)
+        public byte[] Read(long offset,int size,byte[] buffer=null,bool partial=false)
         {
             token.ThrowIfCancellationRequested();
-            if(offset<0||size<=0||(Length!=0&&size>Length-offset))throw new InvalidDataException("Invalid range");
-            if(buffer!=null&&buffer.Length!=size)throw new ArgumentException("Wrong range buffer length");
+            if(offset<0||size<=0||(Size!=0&&size>Size-offset))throw new InvalidDataException("Invalid range");
+            if(buffer!=null&&(partial?buffer.Length<size:buffer.Length!=size))throw new ArgumentException("Wrong range buffer length");
             byte[] data=buffer??new byte[size];
             if(Local||(cached.TryGetValue(offset,out int stored)&&stored==size)){
                 cache.Position=Local?offset:positions[offset];
@@ -63,7 +65,7 @@ namespace RigsV6
                 return data;
             }
             for(int attempt=0;;attempt++){
-                try{Fetch(offset,data);break;}
+                try{Fetch(offset,data,size);break;}
                 catch(Exception e) when(attempt<7 && !token.IsCancellationRequested &&
                         (e is HttpRequestException || e is System.Net.Sockets.SocketException || e is IOException || e is OperationCanceledException)){
                     token.WaitHandle.WaitOne(Math.Min(2500,100<<attempt));
@@ -72,10 +74,10 @@ namespace RigsV6
             cache.Position=cache.Length;cached[offset]=size;positions[offset]=cache.Position;cache.Write(data,0,size);
             return data;
         }
-        void Fetch(int start,byte[] buf)
+        void Fetch(long start,byte[] buf,int count)
         {
             long began=System.Diagnostics.Stopwatch.GetTimestamp();
-            int end=checked(start+buf.Length-1);
+            long end=checked(start+count-1);
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(15));
             using var req=new HttpRequestMessage(HttpMethod.Get,uri);
@@ -86,14 +88,14 @@ namespace RigsV6
             var range=res.Content.Headers.ContentRange;
             if(res.StatusCode!=HttpStatusCode.PartialContent || range==null || range.Unit!="bytes" ||
                 range.From!=start || range.To!=end || !range.Length.HasValue || range.Length<=end ||
-                range.Length>int.MaxValue || (Length>0&&range.Length!=Length) ||
-                res.Content.Headers.ContentLength!=buf.Length || (etag!=null&&!etag.Equals(res.Headers.ETag)))
+                (Size>0&&range.Length!=Size) ||
+                res.Content.Headers.ContentLength!=count || (etag!=null&&!etag.Equals(res.Headers.ETag)))
                 throw new InvalidDataException("Server must supply exact HTTP 206 ranges for one immutable RGS6 clip");
-            Length=(int)range.Length.Value;
+            Size=range.Length.Value;
             if(start==0 && res.Headers.ETag!=null && !res.Headers.ETag.IsWeak)etag=res.Headers.ETag;
             using var stream=res.Content.ReadAsStreamAsync().GetAwaiter().GetResult();
-            for(int at=0;at<buf.Length;){
-                int n=stream.ReadAsync(buf,at,buf.Length-at,timeout.Token).GetAwaiter().GetResult();
+            for(int at=0;at<count;){
+                int n=stream.ReadAsync(buf,at,count-at,timeout.Token).GetAwaiter().GetResult();
                 if(n==0)throw new EndOfStreamException("Short HTTP range");
                 at+=n;
             }
@@ -104,13 +106,13 @@ namespace RigsV6
                 int rtt=profile==1?20:profile==2?60:120;
                 int spread=profile==1?6:profile==2?20:45;
                 double elapsed=(System.Diagnostics.Stopwatch.GetTimestamp()-began)*1000.0/System.Diagnostics.Stopwatch.Frequency;
-                int ms=(int)Math.Ceiling(rtt+jitter.Next(-spread,spread+1)+buf.Length*.008/mbps-elapsed);
+                int ms=(int)Math.Ceiling(rtt+jitter.Next(-spread,spread+1)+count*.008/mbps-elapsed);
                 if(ms>0){
                     if(token.WaitHandle.WaitOne(ms))token.ThrowIfCancellationRequested();
                     WaitMs+=ms;
                 }
             }
-            Bytes+=buf.Length;
+            Bytes+=count;
         }
         public void Dispose(){client?.Dispose();cache.Dispose();}
     }

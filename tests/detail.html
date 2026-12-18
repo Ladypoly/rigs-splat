@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RIGS v6 · Church Detail</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#071e28;color:#e4f6fb;font:15px/1.48 'Segoe UI',sans-serif;--mint:#82edcd;--gold:#ffca76;--line:#29505d;--soft:#a3c6d1}main{max-width:1390px;margin:auto;padding:clamp(16px,3vw,46px)}
+header,.tools,.seg,footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+small,b,label{color:var(--soft)}small{font:600 12px Consolas,monospace;letter-spacing:.09em}h1{font-size:clamp(30px,4vw,48px);letter-spacing:-.043em;line-height:1.04;margin:9px 0 14px}h2{font-size:22px;letter-spacing:-.024em;margin:28px 0 9px}p{color:#c1dbe3;margin:10px 0 18px;max-width:94ch}a,small,em{color:var(--mint)}em{font-style:normal}button,select{font:600 14px 'Segoe UI';border:1px solid #436572;color:#e4f6fb;padding:8px 13px;border-radius:20px;background:#102e3b;cursor:pointer}button[aria-pressed=true]{color:#092929;background:var(--mint);border-color:transparent}button:hover,select:hover{border-color:var(--mint)}button:focus-visible,select:focus-visible{outline:2px solid var(--gold)}label{display:flex;align-items:center;gap:7px}article{display:grid;grid-template-columns:repeat(4,1fr);margin:18px 0 22px;gap:12px}article div{padding:14px 0;border-top:1px solid #3b6973}article strong,figcaption{display:block;color:var(--mint);font-size:clamp(20px,2.4vw,31px);letter-spacing:-.04em;line-height:1.2;margin:5px 0}article div:last-child strong{color:var(--gold)}article span,figcaption,footer{color:var(--soft);font-size:13px;letter-spacing:0}
+#pictures{display:grid;gap:9px;grid-template-columns:repeat(3,1fr);margin:14px 0 7px}#pictures.pan{grid-template-columns:repeat(2,1fr)}figure{margin:0}figure div{border-radius:8px;overflow:hidden;background:#020b0e;aspect-ratio:750/824}img{width:100%;height:100%;display:block}.zoom img{transform:scale(3)}figcaption{display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;margin-bottom:8px}figcaption b{color:#e4f6fb}#panControls{margin-top:12px}input{flex:1;accent-color:var(--mint)}[hidden]{display:none!important}.scroll{overflow:auto}table{font-variant-numeric:tabular-nums;width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:right;padding:8px;border-bottom:1px solid var(--line);font-size:14px}th:first-child,td:first-child{text-align:left;color:#c3dce4}th{color:var(--soft);font-size:13px}td:nth-child(3),th:nth-child(3){color:var(--mint);background:#10333d;font-weight:600}
+svg{display:block;width:100%;background:#092631;border-radius:9px}svg text{font:13px Consolas;fill:#b5d3dc}.gold{color:var(--gold)}footer{margin-top:26px;padding:17px 0;border-top:1px solid var(--line)}.foot{font-size:13px}#outcome{border-left:3px solid var(--mint);padding:3px 14px}
+@media(max-width:740px){article{grid-template-columns:repeat(2,1fr);gap:4px}article div{padding:6px 0}#pictures{grid-template-columns:1fr 1fr}figure:nth-child(3){grid-column:span 2;width:50%;margin:auto}main{padding:15px}figcaption{min-height:34px}button,select{font-size:13px;padding:7px 10px}}
+#tower{width:100%;height:auto;max-height:73vh;object-fit:contain;background:#031015;border-radius:8px}#shot{display:block;color:var(--mint);margin:7px 0 15px}#movies{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}#movies img{height:auto}button{font-size:13px}section{display:grid;grid-template-columns:1.15fr 1fr;gap:26px;align-items:start}section>*{min-width:0}section h2{margin-top:0}td,th{font-size:13px;padding:7px}#viewport{position:relative;overflow:hidden;background:#02151a;border-radius:10px;--part:50%;aspect-ratio:750/824;cursor:ew-resize;touch-action:pan-y}#viewport img{position:absolute;inset:0;object-fit:contain;user-select:none;pointer-events:none}#viewport #original{clip-path:inset(0 calc(100% - var(--part)) 0 0)}#border{position:absolute;top:0;bottom:0;left:var(--part);width:2px;background:#fffd}#viewport span{position:absolute;top:10px;padding:4px 10px;border-radius:5px;font-weight:600;background:#031015cc;font-size:13px}#split{width:100%;margin:12px 0}#compare{display:flex;align-items:center;gap:10px;margin:12px 0;flex-wrap:wrap}#results td:first-child{white-space:normal}summary{cursor:pointer;color:var(--mint)}article strong{font-size:clamp(21px,2.1vw,30px)}.bar{display:grid;grid-template-columns:104px auto 54px;gap:8px;align-items:center;font-size:13px;margin:6px 0}.bar i{display:block;height:5px;background:var(--mint)}.bar b{cursor:pointer}.bar b:hover{text-decoration:underline}#compact{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}article div:last-child strong{color:var(--mint)}.bar small{font-size:11px;text-align:right}#note{border-left:2px solid var(--mint);padding-left:12px;font-size:14px}#mini{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}#mini img{height:auto}#mini b{font-size:12px}#mini a{cursor:pointer}#mini a:hover{opacity:.9}.thin{font-size:13px;line-height:1.6}#view{max-width:100%}#viewport:focus-visible{outline:2px solid var(--mint)}@media(max-width:890px){section{grid-template-columns:1fr}#viewport{max-height:68vh;margin:auto}#choice{max-width:100%}td,th{padding:5px;font-size:12px}#mini{gap:4px}}
+</style></head>
+<body><main>
+<header><div><small>RIGS V6 &nbsp; / &nbsp; PC STEREO &nbsp; · &nbsp; CHURCH RUIN</small><h1>Close-range detail</h1></div><b>750 × 824 per eye &nbsp; / &nbsp; 50–62.5k splats</b></header>
+<p id="intro">The new level of detail spreads the splat budget across the grass and the stone corner. Drag the divider to inspect the transition. The two sides use the same camera pose.</p>
+<article id="kpis"></article>
+<section><div>
+<div class="tools" style="margin-bottom:10px"><select id="view" aria-label="View"><optgroup label="Close views"><option value="5">Grass corner</option><option value="4">Tower base</option><option value="0">Tower stone</option><option value="1">West wall</option><option value="2">Arches</option><option value="3">East wall</option></optgroup><optgroup label="Approach"><option value="W0">Start</option><option value="W180">Halfway in</option><option value="W360">Walking to corner</option><option value="W540">Halfway out</option></optgroup><optgroup label="Original route"><option value="R-1">Tower exterior</option><option value="R431">Nave</option><option value="R1007">Courtyard</option><option value="R1583">Return</option></optgroup></select><label><input id="ref" type="checkbox"> Full scan on left</label></div>
+<div id="viewport"><img id="candidate" alt="Church Detail"><img id="original" alt="Church Steady or reference"><div id="border"></div><span id="lhs" style="left:10px">Steady</span><span id="rhs" style="right:10px">Detail</span></div>
+<input type="range" id="split" min="0" max="100" value="50" aria-label="Comparison slider">
+<div class="tools"><button id="before">Steady</button><button id="middle">Split</button><button id="after">Detail</button></div>
+<p class="thin" id="shot"></p>
+</div>
+<div><h2>Sharpness across the scene</h2><p class="thin">Edge contrast retained against the original 23.9M splats. The gold bar shows Steady and the green bar shows Detail. Both use a 0–50% scale.</p><div id="bars"></div>
+<h2 style="margin-top:22px">What changed on PC</h2>
+<div class="scroll"><table><thead><tr><th>Six close-ups</th><th>Steady</th><th>Detail</th></tr></thead><tbody id="results"></tbody></table></div>
+<p id="note"></p>
+</div></section>
+<h2>Why the patch stood out</h2><p>Steady could spend thousands of splats on one patch of grass while neighboring areas stayed coarse. Doubling the number of pages made each patch smaller. Smaller pages alone raised average edge contrast from 21.51% to 21.63%. Giving them more priority up close reached 25.04%. The biggest improvement came from fitting an intermediate level and refining its coarser neighbor.</p>
+<div id="mini"><div><b>Steady · 6,144 pages</b><a href="Steady5.png"><img alt="Steady" src="Steady5.png"></a></div><div><b>12,288 pages · near priority</b><a href="Detail5.png"><img alt="Smaller pages with near priority" src="Detail5.png"></a></div><div><b>Detail · extra level</b><a id="latest" href="Refit5.png"><img id="thumb" alt="Refined" src="Refit5.png"></a></div></div>
+<h2>Movement and streaming</h2>
+<div class="scroll"><table><thead><tr><th>Original 25-second route</th><th>Steady</th><th>Detail</th></tr></thead><tbody id="stream"></tbody></table></div>
+<p class="thin">At the approach midpoint, adjacent patches still differ more in Detail. After settling, the largest jump is smaller. The table counts changes from selection and fades at a fixed camera pose in the left eye. The simulator uses a 72 Hz clock with controlled local reads. Rendering on the headset and network performance remain untested. The page upload limit rises from five to ten for the smaller pages.</p>
+<details><summary>Test method and measurements</summary>
+<p>Each of six fixed poses starts from a cold cache. The test waits for all requested detail to arrive and checks that selection has settled. The left-eye image is compared to the full scan. Edge contrast measures the fraction of gradient magnitude retained at strong reference edges, capped per pixel. PSNR and SSIM check overall similarity. The corner pose approximates the reported view. The sharpness jump is the largest difference in relative edge strength between neighboring textured 48 × 48 tiles, in percentage points.</p>
+<p>The approach covers 720 moving frames. The original route covers 1,792 ordinary updates, with the four abrupt turns and their immediate successors excluded. Each pair renders the prior and current selection at the same camera coordinates. Counts measure changes inside the central 90% of both image dimensions. The tests also sample the right eye every sixth frame.</p>
+<p><a href="Steady-quality.json">Steady close-up data</a> · <a id="raw">Detail close-up data</a> · <a id="route">Route metrics</a></p></details>
+<footer><span><a href="https://superspl.at/scene/2a91c8c0">Church ruin (24M SH2)</a> by cows · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a> · converted and rendered locally</span></footer>
+</main><script src="stats.js"></script><script>
+const el=id=>document.getElementById(id),a=detail.Steady,b=detail[preset],format=(x,n=1)=>x.toLocaleString('en-US',{minimumFractionDigits:n,maximumFractionDigits:n});
+const labels=['Tower stone','West wall','Arches','East wall','Tower base','Grass corner'];
+const get=(o,key)=>key.split('.').reduce((obj,k)=>obj[k],o);
+el('latest').href=el('thumb').src=preset+'5.png';el('raw').href=preset+'-quality.json';el('route').href='../Steady/'+preset+'.json';
+for(const [title,key,digits,sub] of [['Close-up contrast','mean.2',1,'% of reference edges'],['Grass corner','views.5.2',1,'% at rest'],['Approach','walk.corner.2',1,'% while walking in'],['Peak selection','route.peak',0,'Splats including fades']]){
+ const box=document.createElement('div');box.innerHTML='<b>'+title+'</b><strong>'+format(get(a,key),digits)+' → '+format(get(b,key),digits)+'</strong><span>'+sub+'</span>';el('kpis').append(box)}
+function table(id,rows){
+ for(const [t,k,n=0,u=''] of rows){let r=el(id).insertRow();r.insertCell().textContent=t;for(let obj of [a,b])r.insertCell().textContent=format(get(obj,k),n)+u}
+}
+table('results',[['PSNR','mean.0',2,' dB'],['SSIM','mean.1',4],['Corner SSIM','views.5.1',4],['Corner edge contrast','views.5.2',2,'%'],['Corner · largest sharpness jump','views.5.5',1,' pp'],['Surface pages','pages'],['Archive size','size',2,' GB']]);
+table('stream',[['Pixels changing by over 5 luma levels per update','route.left.moving.small',1],['Above 20 levels per update','route.left.moving.large',2],['Peak above 20 levels','route.left.moving.peak'],['Approach · above 5 levels','walk.left.small',1],['Approach · above 20 levels','walk.left.large',2],['Approach midpoint · largest sharpness jump','walk.corner.5',1,' pp'],['Approach · fades cut short','walk.cut'],['Wider views · edge contrast','route.quality.mean.2',2,'%'],['Wider views · SSIM','route.quality.mean.1',4],['Fades cut short','route.cut'],['Detail ready on entry','route.ready',1,'%'],['Page loads','route.loads'],['Read through end of route','route.traffic',2,' MB']]);
+el('note').textContent='All six close views retain more edge contrast. Movement causes more small brightness changes. In Unity, press G for this corner and switch between Steady and Detail.';
+function split(x){el('split').value=x;el('lhs').hidden=x<16;el('rhs').hidden=x>84;el('viewport').style.setProperty('--part',x+'%')}
+function update(){
+ const v=el('view').value,walk=v.startsWith('W'),route=v.startsWith('R'),n=route||walk?v.slice(1):v;
+ el('ref').disabled=walk;if(walk)el('ref').checked=false;
+ const ref=el('ref').checked,path=(walk?'Walk/':route?'../Steady/':'');
+ el('original').src=path+(ref?'ref':route?'Nested':'Steady')+n+'.png';el('candidate').src=path+preset+n+'.png';
+ el('lhs').textContent=el('before').textContent=ref?'Full scan':'Steady';
+ el('shot').textContent=walk?'Matched left-eye frame during the 10-second approach.':route?'Matched frame on the original stereo route.':'Edge contrast at this pose · '+format(a.views[n][2],2)+'% → '+format(b.views[n][2],2)+'%';
+}
+for(const i of [5,4,0,1,2,3]){
+ const row=document.createElement('div');row.className='bar';
+ row.innerHTML='<b>'+labels[i]+'</b><div><i style="background:#ffca76;width:'+a.views[i][2]*2+'%"></i><i style="margin-top:3px;width:'+b.views[i][2]*2+'%"></i></div><small>'+format(b.views[i][2])+'%</small>';
+ row.onclick=()=>{el('view').value=i;update()};el('bars').append(row)
+}
+el('view').onchange=el('ref').onchange=update;
+el('split').oninput=e=>split(e.target.value);
+el('before').onclick=()=>split(100);el('after').onclick=()=>split(0);el('middle').onclick=()=>split(50);
+const box=el('viewport');function drag(e){const r=box.getBoundingClientRect();split(Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100)))}
+box.onpointerdown=e=>{box.setPointerCapture(e.pointerId);drag(e)};
+box.onpointermove=e=>{if(box.hasPointerCapture(e.pointerId))drag(e)};
+update();
+</script></body></html>

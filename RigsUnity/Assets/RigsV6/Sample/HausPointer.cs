@@ -42,11 +42,15 @@ namespace RigsV6
         }
         public void Reset(){held[0]=held[1]=true;renderer.enabled=false;}
         public void Dispose()=>Object.Destroy(mesh);
+        // Shared with the menu layout. Targets are two per row, then Cancel and Apply.
+        internal const int Rows=5,Cancel=2*Rows,Apply=Cancel+1;
+        internal const float RowHalf=33;
+        internal static float RowY(int i)=>171-i*74;
         public static int Hit(Vector2 q){
-            if(q.y>=-258&&q.y<=-178&&Mathf.Abs(q.x)<=382&&Mathf.Abs(q.x)>=10)
-                return q.x<0?6:7;
-            for(int i=0;i<3;i++){
-                if(Mathf.Abs(q.y-(126-i*90))>40)continue;
+            if(q.y>=-303&&q.y<=-223&&Mathf.Abs(q.x)<=382&&Mathf.Abs(q.x)>=10)
+                return q.x<0?Cancel:Apply;
+            for(int i=0;i<Rows;i++){
+                if(Mathf.Abs(q.y-RowY(i))>RowHalf)continue;
                 if(q.x>=-174&&q.x<=-86)return 2*i;
                 if(q.x>=294&&q.x<=382)return 2*i+1;
             }
@@ -93,7 +97,7 @@ namespace RigsV6
             Vector3 dir=panel.InverseTransformDirection(ray.direction);
             float distance=dir.z>.01f?-a.z/dir.z:-1;
             var end=a+dir*(distance>0&&distance<2400?distance:720f);
-            bool inside=distance>0&&distance<2400&&Mathf.Abs(end.x)<=416&&Mathf.Abs(end.y)<=284;
+            bool inside=distance>0&&distance<2400&&Mathf.Abs(end.x)<=416&&Mathf.Abs(end.y)<=329;
             var result=new Aim{tracked=true,click=down&&!held[hand],inside=inside,start=a,end=end,target=inside?Hit(end):-1};
             held[hand]=down;return result;
         }

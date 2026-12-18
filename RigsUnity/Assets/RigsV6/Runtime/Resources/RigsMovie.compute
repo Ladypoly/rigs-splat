@@ -1,0 +1,126 @@
+#pragma kernel MintExpand
+#pragma target 5.0
+// Segmented animation with shared curve tables. All source attributes are evaluated
+// for the requested time sample. Rows are in sampling order, so any prefix is usable.
+#define ROW 26u
+#define HEAD 32u
+struct Splat {float4 pos;float4 major;float4 minor;float4 color;};
+StructuredBuffer<uint> _Movie;
+RWStructuredBuffer<Splat> _Rows;
+RWStructuredBuffer<uint2> _OutKeys;
+RWStructuredBuffer<uint> _Bins;
+RWBuffer<uint> _Args;
+uint _Limit,_Copies,_Time;
+float4 _Viewer;
+float2 half2At(uint i){uint v=_Movie[i];return float2(f16tof32(v),f16tof32(v>>16));}
+float4 half4At(uint i){return float4(half2At(i),half2At(i+1));}
+float3 xyz21(uint i){
+    uint a=_Movie[i],b=_Movie[i+1];
+    return float3((a>>1)&0x1fffffu,(a>>22)|((b&0x7ffu)<<10),b>>11)/2097151.;
+}
+float4 smallest(uint w){
+    float3 c=(float3((w>>20)&1023u,(w>>10)&1023u,w&1023u)/511.5-1.)*.70710678;
+    float big=sqrt(max(0.,1.-dot(c,c)));
+    uint k=w>>30;
+    return k==0?float4(big,c):k==1?float4(c.x,big,c.yz):k==2?float4(c.xy,big,c.z):float4(c,big);
+}
+float4 product(float4 a,float4 b){ // wxyz
+    return float4(a.x*b.x-dot(a.yzw,b.yzw),a.x*b.yzw+b.x*a.yzw+cross(a.yzw,b.yzw));
+}
+float4 _AxisX,_AxisY,_AxisZ; // orthonormal source to archive axes
+float3 archive(float3 p){return float3(dot(_AxisX.xyz,p),dot(_AxisY.xyz,p),dot(_AxisZ.xyz,p));}
+[numthreads(128,1,1)]
+void MintExpand(uint id:SV_DispatchThreadID){
+    uint count=_Movie[11],n=min(count,_Limit),T=_Movie[12];
+    if(id==0){
+        _Bins[259]=n;
+        _Args[0]=6;_Args[1]=n*_Copies;_Args[2]=0;_Args[3]=0;
+        _Args[4]=6*n;_Args[5]=_Copies;_Args[6]=0;_Args[7]=0;_Args[8]=0;
+    }
+    if(id>=n)return;
+    uint t=min(_Time,T-1u),d=_Movie[10]+id*ROW,k;
+    uint w3=_Movie[d+3],w4=_Movie[d+4],w24=_Movie[d+24];
+    Splat s=(Splat)0;
+    _Rows[id]=s;_OutKeys[id]=uint2(0,id);
+    if(t<(w3>>24)||t>=(w4>>24))return;
+
+    float opacity=0;
+    uint a=_Movie[d+7],b=_Movie[d+8],block=_Movie[15]/5u,base=_Movie[2];
+    uint f[5]={a&4095u,(a>>12)&4095u,((a>>24)|(b<<8))&4095u,(b>>4)&4095u,(b>>16)&4095u};
+    for(k=0;k<5;k++){
+        uint i=t*_Movie[15]+k*block+f[k];
+        opacity+=f16tof32(_Movie[base+(i>>1)]>>(16*(i&1u)));
+    }
+    if(opacity<.004)return;
+
+    float3 p;float reach=asfloat(_Movie[23]);
+    if(w24&0x40000000u)p=xyz21(_Movie[9]+2*(t*_Movie[20]+_Movie[d+9]))*(2.*reach)-reach;
+    else{
+        p=xyz21(d)*(2.*reach)-reach;
+        float lo=asfloat(_Movie[21]),hi=asfloat(_Movie[22]);
+        uint slice=_Movie[0]+2*t*_Movie[13];
+        for(k=0;k<4;k++){
+            uint skin=_Movie[d+9+k];
+            if(skin>>16)p+=f16tof32(skin>>16)*(lo+(hi-lo)*xyz21(slice+2*(skin&65535u)));
+        }
+    }
+    p=p.zyx;
+
+    float4 q;
+    if(w24&0x80000000u)q=smallest(_Movie[_Movie[8]+t*_Movie[19]+_Movie[d+23]]);
+    else{
+        q=smallest(_Movie[d+2]);
+        uint r=_Movie[d+23],e=w24&0x0fffffffu;
+        uint g[5]={r&4095u,(r>>12)&4095u,((r>>24)|(e<<8))&4095u,(e>>4)&4095u,(e>>16)&4095u};
+        uint rows=_Movie[18]/5u,slice=_Movie[5]+2*t*_Movie[18];
+        float4 turn=0;
+        for(k=0;k<5;k++)if(g[k])turn+=half4At(slice+2*(k*rows+g[k]-1u));
+        if(dot(turn,turn)>1e-6)q=product(turn,q);
+    }
+    q*=rsqrt(max(dot(q,q),1e-12));
+    float w=q.x,x=q.y,y=q.z,z=q.w;
+    float3 axis[3]={
+        float3(1-2*(y*y+z*z),2*(x*y+z*w),2*(x*z-y*w)),
+        float3(2*(x*y-z*w),1-2*(x*x+z*z),2*(y*z+x*w)),
+        float3(2*(x*z+y*w),2*(y*z-x*w),1-2*(x*x+y*y))};
+    uint lut=_Movie[6];
+    float size[3]={asfloat(_Movie[lut+(w3&255u)]),asfloat(_Movie[lut+((w3>>8)&255u)]),asfloat(_Movie[lut+((w3>>16)&255u)])};
+    uint thin=size[0]<=size[1]?(size[0]<=size[2]?0u:2u):(size[1]<=size[2]?1u:2u);
+    uint u=(thin+1u)%3u,v=(thin+2u)%3u;
+
+    // Compensate only for the rows that a smaller budget leaves out.
+    float grow=1;
+    if(n<count){
+        float threshold=f16tof32(_Movie[_Movie[10]+(n-1u)*ROW+25]>>16);
+        float kept=1.-exp(-f16tof32(_Movie[d+25])*threshold);
+        grow=min(2.2,pow(max(kept,.01),-.4));
+    }
+
+    lut=_Movie[7];
+    float3 c=float3(asfloat(_Movie[lut+(w4&255u)]),asfloat(_Movie[lut+((w4>>8)&255u)]),asfloat(_Movie[lut+((w4>>16)&255u)]));
+    a=_Movie[d+5];b=_Movie[d+6];block=_Movie[14]/5u;base=_Movie[1]+2*t*_Movie[14];
+    uint h[5]={a&4095u,(a>>12)&4095u,((a>>24)|(b<<8))&4095u,(b>>4)&4095u,(b>>16)&4095u};
+    for(k=0;k<5;k++)c+=half4At(base+2*(k*block+h[k])).rgb;
+    c=.5+.2820947918*c;
+    float3 center=archive(p),ray=center-_Viewer.xyz;
+    // Harmonics use the source axes. This is the inverse of archive().
+    float3 dir=normalize(_AxisX.xyz*ray.x+_AxisY.xyz*ray.y+_AxisZ.xyz*ray.z);
+    x=dir.x;y=dir.y;z=dir.z;
+    float basis[15]={
+        -.488602512*y,.488602512*z,-.488602512*x,
+        1.09254843*x*y,-1.09254843*y*z,.315391565*(3*z*z-1),-1.09254843*x*z,.546274215*(x*x-y*y),
+        -.59004359*y*(3*x*x-y*y),2.89061144*x*y*z,-.45704580*y*(5*z*z-1),.37317633*z*(5*z*z-3),
+        -.45704580*x*(5*z*z-1),1.44530572*z*(x*x-y*y),-.59004359*x*(x*x-3*y*y)};
+    uint ks=_Movie[16],kd=_Movie[17],still=_Movie[3],moving=_Movie[4]+2*t*15u*kd;
+    [loop]for(k=0;k<15;k++){
+        uint shift=(2u-k%3u)*10u;
+        uint i=(_Movie[d+13+k/3u]>>shift)&1023u,j=(_Movie[d+18+k/3u]>>shift)&1023u;
+        c+=basis[k]*(half4At(still+2*(k*ks+i)).rgb+half4At(moving+2*(k*kd+j)).rgb);
+    }
+    s.pos=float4(center,max(size[thin],1e-6));
+    s.major=float4(archive(axis[u])*max(size[u]*grow,1e-6),-1);
+    s.minor=float4(archive(axis[v])*max(size[v]*grow,1e-6),0);
+    s.color=float4(max(c,0.),min(opacity,1.));
+    _Rows[id]=s;
+    _OutKeys[id]=uint2((uint)clamp(32767.-log2(1.+length(ray))*10000.,0.,32767.),id);
+}

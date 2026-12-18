@@ -1,0 +1,76 @@
+# RIGS Splat handoff
+
+Updated 18 December 2026. This handoff reflects the local workspace at the time of writing. The repository has extensive uncommitted changes and untracked files. Preserve them when continuing.
+
+## Goal and current status
+
+RIGS is a capture, conversion and playback toolkit for static and animated Gaussian splats. The long-term goal is to capture content from 3D applications and recorded multiview footage, encode it for streaming, and render it efficiently in Unity on Quest 2 and newer headsets. The user values sharpness, stable transitions and large scans. For the current mobile baseline, use a shared 50,000–62,500 visible-splat budget at 750 pixels per eye, with 72 fps as the target. Other quality settings may trade frame rate for fidelity.
+
+The current Unity renderer uses spatial pages, adaptive selection, shared stereo sorting and a Flow transition strategy. The interactive Quest app uses Flow for spatial scans. Silk is an experimental depth-crossing and lighting filter evaluated on PC and Quest 2. It reduces larger brightness changes but is too expensive to use as the default on Quest 2.
+
+The user wants the local [progress page](Progress.html) kept open and updated during future work. It currently shows the Balanced, Range and FOV comparison from PC. The Quest 2 Flow versus Silk comparison is still in its view list. Use `progress.py` and the report scripts to update `progress-data.js` atomically. The dashboard and local output files are workspace artifacts.
+
+## Where to start
+
+- [README](README.md) covers setup, controls, conversion and the device library.
+- [Quest 2 Flow and Silk results](QUEST-SILK-DEVICE.md) describes the latest headset tests and their limits.
+- [Range and FOV detail priority](QUEST-PRIORITY.md) covers the newest menu option, its PC results and limits.
+- [PC Silk experiment](QUEST-SILK.md) and [Church Flow](QUEST-FLOW.md) explain the renderer changes and previous comparisons.
+- The Unity project is [RigsUnity](RigsUnity). Use Unity 6000.3.21f1. The PC simulator is launched through **RIGS → Play Quest 2 simulator**.
+- Core renderer files are [RigsGpu.cs](RigsUnity/Assets/RigsV6/Runtime/RigsGpu.cs), [Select.compute](RigsUnity/Assets/RigsV6/Runtime/Select.compute), [Splat.shader](RigsUnity/Assets/RigsV6/Runtime/Splat.shader) and [SpatialCache.cs](RigsUnity/Assets/RigsV6/Runtime/SpatialCache.cs).
+- [RigsPlayer.cs](RigsUnity/Assets/RigsV6/Runtime/RigsPlayer.cs), [HausMenu.cs](RigsUnity/Assets/RigsV6/Sample/HausMenu.cs), [PerchViewer.cs](RigsUnity/Assets/RigsV6/Sample/PerchViewer.cs) and [SceneLibrary.cs](RigsUnity/Assets/RigsV6/Sample/SceneLibrary.cs) implement playback, placement, controls and file selection.
+- [QuestComparison.cs](RigsUnity/Assets/RigsV6/Sample/QuestComparison.cs) and [MotionTrial.cs](RigsUnity/Assets/RigsV6/Sample/MotionTrial.cs) provide opt-in device benchmark routes.
+- [gs_import](gs_import) contains converters and scene-specific spatial preprocessing. [spatial_server.py](spatial_server.py) serves converted archives over local HTTP range requests.
+
+## Files and deployment
+
+Five verified archives are available in `E:\Rigs`. They are Church-Refit.rigs, Haus-Spatial.rigs, Lioness-Spatial.rigs, Perch-v6.rigs and mma.rigs. The checksum record is [archives.json](outputs/QuestSilk/archives.json). The files were also copied to Quest 2 and verified against their PC copies.
+
+The current Quest app is **RIGS**, package `com.sidequest.rigs`. Its APK is [RIGS.apk](outputs/QuestSilk/RIGS.apk). The previous `com.rigs.haus` installation was left intact with separate data. The user can put additional compatible RGS6 archives in `Android/media/com.sidequest.rigs/RIGS` over USB. Reopen the menu to rescan. Known archives have predefined placements. Additional files use a generic initial placement and local playback.
+
+The Unity project has a new Detail row in the menu (Balanced, Range, FOV). It is checked on PC only, and the installed app and current APK do not include it. The menu offers scene, source, scale and quality. Spatial quality settings are Adaptive at 750 px, High at 1,008 px and Ultra at 1,296 px per eye. High and Ultra target 62,500 splats and reduce foveation. Tree Creature and MMA use their own animated playback paths. Hand and controller locomotion, pointer interaction and two-hand manipulation have been implemented. Earlier user testing confirmed the Greenfield-style hand gestures and controller movement worked. The latest menu and MMA orientation still need an in-headset user check.
+
+MMA now has a complete conversion, `outputs/MMA/mma-full.rigs`, made by [convert_mint.py](convert_mint.py). It keeps every splat, orientation, animated color and harmonics from the MINT, and loads in place of `mma.rigs` when both are in the same folder. Playback is in `MintMovie.cs` and `Resources/RigsMovie.compute`. PC draws all splats. Mobile reads 62,500, 100,000 or 150,000 by quality setting. Quest speed is untested. `Checks.MintChecks` renders the reference views.
+
+MMA's supplied archive has a tilted floor. `PerchViewer.SubjectRotation` applies a fitted correction to the known MMA scene without rewriting the archive. The corrected view was checked on PC. The user had reported an approximately 45-degree tilt in the headset.
+
+Conversion is performed on PC. The device reads converted RIGS data locally or streams byte ranges. Spatial archives retain all source splats in a packed finest level, so the geometry is recoverable. The generic static converter is not a universal spatial converter. The full spatial pipelines are currently scene-specific. The existing MINT work uses public code and user-provided data. Do not assume native Gracia compatibility.
+
+## Latest measurements
+
+The following are single Quest 2 runs with local archives. Each timed route has 1,800 stereo updates after warmup. The comparison used 750 px per eye and an adaptive shared 50,000–62,500 budget.
+
+| Scene | Flow FPS | Silk FPS | Pixels changing by over five luma levels per update, Flow to Silk |
+| --- | ---: | ---: | ---: |
+| Church | 71.8 | 50.7 | 84.1 to 25.0 |
+| Haus | 68.5 | 42.1 | 496.5 to 324.5 |
+| Lioness | 71.8 | 65.8 | 379.6 to 95.4 |
+
+Nine matched still views per scene showed retained edge contrast differences under 0.08 percentage points. Mean absolute brightness change increased slightly on Church and Haus and decreased slightly on Lioness. The paired image test holds camera pose fixed to measure rendering changes, so it excludes head motion and compositor effects.
+
+On Church with Flow, High averaged 61.7 fps and Ultra 34.6 fps. Those higher-quality trials measured timing. The sharpness comparison above was performed at 750 px. Tests were individual runs without thermal normalization. The main Flow and Silk comparison used the benchmark build before the package rename. High and Ultra used the new package and shared folder. One earlier startup failed to render off-head, and another lost Vulkan submission. Both were discarded.
+
+The interactive results, matched images and raw JSON are under [outputs/QuestSilk](outputs/QuestSilk). [QUEST-SILK-DEVICE.md](QUEST-SILK-DEVICE.md) gives the measurement definitions and commands. The progress page is the easiest way to inspect the images.
+
+## Reproduction and safeguards
+
+For PC, open the Unity project and run the simulator as described in the README. The editor method `RigsV6.Editor.Checks.FlowMenuChecks` checks menu mappings, pointer regions, motion, scene changes and both eyes when local scene files are available.
+
+For Quest benchmarking, use [tests/quest_silk_run.py](tests/quest_silk_run.py) with the verified Quest 2 serial and `--resting`. The user explicitly requested Quest 2 only. Do not use Quest 3. Automated routes include abrupt turns, so establish that the headset is awake and resting off-head before starting. The script guards against concurrent viewer processes and GPU failures. Use the commands in [QUEST-SILK-DEVICE.md](QUEST-SILK-DEVICE.md), then run the results and publish scripts. Full-scan references require the original source files and the local Church array described in that document.
+
+The user has previously asked for PC-only tests when the headset was charging. Follow the scope specified for each new request. Headset performance, thermals and user comfort cannot be established from the PC simulator.
+
+## Outstanding work
+
+0. Sync the Detail option into `RigsQuest`, build a new APK and run `RangeChurch`, `FovChurch`, `RangeHaus`, `FovHaus`, `RangeLioness` and `FovLioness` on Quest 2 beside fresh Flow runs. Then follow the [quality plan](https://claude.ai/artifact/YPoRLZDqzRWvGrgfboBRGs).
+1. Validate the new package, file browser, High and Ultra settings and corrected MMA orientation with the user wearing Quest 2. Device installation and archive checksums succeeded, while interactive validation of this latest build remains open.
+2. Reduce Silk's GPU cost before considering it for normal mobile playback. Profile the 96-entry neighbor search, additional shader work and GPU frame time on the device. Compare against Flow on identical routes and preserve sharpness and the selection budget.
+3. Continue reducing chunk transitions, shimmer and holes without introducing visible rectangular regions. Compare both motion and settled image quality against the full scan, and report the time and memory costs.
+4. Generalize spatial conversion beyond scene-specific scripts. Preserve input attributes and validate supported PLY, SPLAT, SPZ and SOG variants. Animated and recorded-footage pipelines need separate validation.
+5. Review the current uncommitted changes and private assets before any commit or push. The private repository was initialized previously, but the latest work has not been committed or pushed. Generated scans, footage, APKs and caches are local and should not be published inadvertently.
+
+## Git and workspace notes
+
+Run `git status --short` before editing. The worktree contains changes spanning several previous tasks, including renderer code, Unity settings, conversion scripts, reports and documentation. Do not reset or discard them. `RigsQuest` is the Android build project and `RigsBench` is the isolated PC benchmark project. They are local build copies. Check synchronization with `RigsUnity` before using them. Avoid overwriting changes in an open Unity editor.
+
+The latest automated checks included Unity menu and pointer checks, Quest stereo routes, archive hashes, Python report generation and a headless browser check of the progress comparison. See the linked reports for actual test scope and limitations.

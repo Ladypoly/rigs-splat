@@ -35,8 +35,8 @@ namespace RigsV6.Editor
             Require(EditorSceneManager.SaveScene(scene,path,true),"stream scene");
             System.IO.Directory.CreateDirectory("Builds");
             if(android){
-                PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android,haus?"com.rigs.haus":"com.rigs.perchstream");
-                PlayerSettings.productName=haus?"RIGS Haus":"RIGS Stream Test";
+                PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android,haus?"com.sidequest.rigs":"com.rigs.perchstream");
+                PlayerSettings.productName=haus?"RIGS":"RIGS Stream Test";
                 var xr=OpenXRSettings.GetSettingsForBuildTargetGroup(BuildTargetGroup.Android);
                 if(haus){
                     UnityEditor.XR.OpenXR.Features.FeatureHelpers.RefreshFeatures(BuildTargetGroup.Android);
