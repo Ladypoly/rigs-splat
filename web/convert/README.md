@@ -49,7 +49,7 @@ On 18 December 2026 the decompressed pages matched the Unity C# converter (built
 
 ## Hosted copy
 
-The page runs at https://rigs-convert.bonto.page. It does not have **Make collider** yet. `server/index.js` serves it with Node and no dependencies, and only answers for the files in its list. On Bonto, `server/index.js` and `server/package.json` sit at the top and the page files in `public/`. Bonto refused the 5.9 MB `vendor/formats.mjs`, so it is uploaded in 900,000-byte parts that the server joins at startup. Restart the app after uploading, because the server reads the files once.
+The page runs at https://rigs-convert.bonto.page. `server/index.js` serves it with Node and no dependencies, and only answers for the files in its list. On Bonto, `server/index.js` and `server/package.json` sit at the top and the page files in `public/`. Bonto refused the 5.9 MB `vendor/formats.mjs`, so it is uploaded in 900,000-byte parts that the server joins at startup. Restart the app after uploading, because the server reads the files once.
 
 The colours and shapes follow the [AltVR branding](https://altvr.app/branding). The fonts in `brand/` are bundled under the OFL (`brand/OFL.txt`).
 
