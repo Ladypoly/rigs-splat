@@ -82,5 +82,23 @@ namespace RigsV6.Tests
                 Assert.Greater(pages.Selected,50000,priority.ToString());
             }
         }
+        [Test] public void LargeChunksSpreadOverFrames(){
+            int most=0;
+            for(int i=0;i<60;i++){int before=pages.Loads;Step(0);most=Math.Max(most,pages.Loads-before);}
+            // The chunks here hold 1171 splats or more and a frame takes 4096.
+            Assert.That(most,Is.InRange(1,3));
+        }
+        [Test] public void LookingAroundKeepsTheAccountsBalanced(){
+            for(int i=0;i<400;i++)Step(3*i);
+            Assert.AreEqual(pages.Resident,pages.Loads-pages.Evictions);
+            Step(0,400);
+            Assert.AreEqual(0,pages.Missing);
+        }
+        [Test] public void ChecksumMatchesTheDefinition(){
+            var data=new byte[20000];new System.Random(5).NextBytes(data);Array.Fill(data,(byte)255,0,12000);
+            uint a=1,b=0;
+            foreach(byte v in data){a=(a+v)%65521;b=(b+a)%65521;}
+            Assert.AreEqual(b<<16|a,SpatialCache.Adler(data));
+        }
     }
 }

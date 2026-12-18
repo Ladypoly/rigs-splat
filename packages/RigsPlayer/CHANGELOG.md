@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.8
+
+- Spatial scans: detail arrives sooner while you move. A frame now takes up to 96 small chunks (4,096 splats) instead of at most 10, and unpacking a chunk takes about half the time.
+- Chunks for the place the head is moving to load ahead of time, and chunks that have been out of use for a while are dropped early, so new ones do not wait for room. Scans opened over a network fetch no further ahead than before.
+- Dropping a chunk no longer searches the whole scan, and choosing what to load takes less time on the main thread.
+
 ## 0.1.7
 
 - Spatial scans: large distant splats, such as sky, no longer fade in and out near the edge of the view as the head turns.

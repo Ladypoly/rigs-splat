@@ -1,5 +1,7 @@
 using System;
+using System.Buffers;
 using System.IO;
+using System.IO.Compression;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -34,6 +36,11 @@ namespace RigsV6
         // Plans run every few frames. Cells that a turn brings into view until the next one enter early.
         const float LeadFrames=7,MaxLead=25;
         Quaternion spin=Quaternion.identity; // head turn per frame
+        // Chunks for the place the head will reach this many frames from now load ahead of time.
+        const float FetchFrames=40,MaxTravel=4f;
+        const int Fetches=48,Next=8,Spare=1024,Idle=16,Rest=60;
+        bool remote; // over a network, fetching ahead stays modest to save data
+        Vector3 drift; // head travel per frame, in scan units
         readonly bool[] busy;
         readonly int[][] slots;
         readonly uint[] map;
@@ -173,8 +180,10 @@ namespace RigsV6
                 &&h.center?.Length==3&&Array.TrueForAll(h.center,float.IsFinite)
                 &&h.sizes?.Length==1+(h.levels-1)*h.cells&&h.counts?.Length==h.levels*h.cells&&h.boxes?.Length==10*h.cells
                 &&Array.TrueForAll(h.boxes,float.IsFinite));
-            var cache=new SpatialCache(h,offset,length,quality);
-            var records=cache.Decode(source.Read(offset,h.sizes[0]),cache.baseCount);
+            var cache=new SpatialCache(h,offset,length,quality){remote=!source.Local};
+            var first=cache.Decode(source,0,cache.baseCount);
+            var records=new uint[cache.baseCount*cache.Stride];Array.Copy(first,records,records.Length);
+            ArrayPool<uint>.Shared.Return(first);
             cache.Grow(records);
             var boxes=new Vector4[2*cache.map.Length/4];
             for(int i=0;i<h.cells;i++){
@@ -219,7 +228,7 @@ namespace RigsV6
             uses=new int[h.counts.Length];
             for(int j=storageBlocks-1;j>=0;j--)free.Push(j);
             map=new uint[blockCount*4];slots=new int[h.counts.Length][];
-            warm=new bool[slots.Length];preloaded=new bool[slots.Length];busy=new bool[slots.Length];lastUse=new int[slots.Length];priority=new float[slots.Length];
+            warm=new bool[slots.Length];preloaded=new bool[slots.Length];busy=new bool[slots.Length];lastUse=new int[slots.Length];place=new int[slots.Length];barred=new int[slots.Length];priority=new float[slots.Length];
             fastFade=new bool[cells];fadeReserved=new int[cells];resolved=new int[cells];current=new int[cells];prior=new int[cells];since=new float[cells];planned=new int[cells];
             Array.Fill(prior,-1);Array.Fill(current,-1);
             Map();
@@ -251,18 +260,54 @@ namespace RigsV6
                 wideCenters[i]=(lo+hi)*.5f;wideExtents[i]=(hi-lo)*.5f;
             }
         }
-        uint[] Decode(byte[] block,int n){
-            byte[] raw=RigsClip.Inflate(block,0,block.Length,n*Stride*4);
-            var result=new uint[n*Stride];
-            for(int k=0,at=0;k<Stride*4;k++)for(int i=0;i<n;i++)
-                result[i*Stride+(k>>2)]|=(uint)raw[at++]<<((k&3)*8);
-            return result;
+        // Only the worker decodes, so one set of scratch buffers is enough.
+        byte[] packed=Array.Empty<byte>(),planes=Array.Empty<byte>();
+        static void Fit(ref byte[] buffer,int size){if(buffer.Length<size)buffer=new byte[Math.Max(size,2*buffer.Length)];}
+        // The result may be longer than the records. Give it back to the shared pool after use.
+        uint[] Decode(RangeSource source,int block,int n){
+            int size=h.sizes[block],length=n*Stride*4;
+            Fit(ref packed,size);Fit(ref planes,length);
+            source.Read(start[block],size,packed,true);
+            Check(packed[0]==0x78);
+            using(var src=new MemoryStream(packed,2,size-6,false))
+            using(var zip=new DeflateStream(src,CompressionMode.Decompress)){
+                for(int at=0;at<length;){
+                    int k=zip.Read(planes,at,length-at);Check(k>0);at+=k;
+                }
+                Check(zip.ReadByte()==-1);
+            }
+            uint sum=(uint)(packed[size-4]<<24|packed[size-3]<<16|packed[size-2]<<8|packed[size-1]);
+            Check(Adler(new ReadOnlySpan<byte>(planes,0,length))==sum);
+            var rows=ArrayPool<uint>.Shared.Rent(n*Stride);
+            for(int k=0;k<Stride;k++){
+                // Four byte planes make one word of every record.
+                var a=new ReadOnlySpan<byte>(planes,4*k*n,n);var b=new ReadOnlySpan<byte>(planes,(4*k+1)*n,n);
+                var c=new ReadOnlySpan<byte>(planes,(4*k+2)*n,n);var d=new ReadOnlySpan<byte>(planes,(4*k+3)*n,n);
+                for(int i=0,at=k;i<a.Length;i++,at+=Stride)rows[at]=(uint)(a[i]|b[i]<<8|c[i]<<16|d[i]<<24);
+            }
+            return rows;
         }
-        static bool Visible(Matrix4x4 vp,Vector3 c,Vector3 e,float pad){
-            var v=new Vector4(c.x,c.y,c.z,1);
-            bool Hit(Vector4 p)=>Vector4.Dot(p,v)+Mathf.Abs(p.x)*e.x+Mathf.Abs(p.y)*e.y+Mathf.Abs(p.z)*e.z>=0;
-            var z=vp.GetRow(3)*pad;var x=vp.GetRow(0);var y=vp.GetRow(1);
-            return Hit(z)&&Hit(z+x)&&Hit(z-x)&&Hit(z+y)&&Hit(z-y);
+        internal static uint Adler(ReadOnlySpan<byte> data){
+            uint a=1,b=0;
+            while(data.Length>0){
+                // The longest run whose sums still fit in 32 bits.
+                var part=data.Slice(0,Math.Min(5552,data.Length));
+                for(int i=0;i<part.Length;i++){a+=part[i];b+=a;}
+                a%=65521;b%=65521;data=data.Slice(part.Length);
+            }
+            return b<<16|a;
+        }
+        // Four sides and the near plane of one view, widened by a factor.
+        readonly struct Frustum
+        {
+            readonly Vector4 a,b,c,d,e;
+            public Frustum(Matrix4x4 vp,float pad){
+                var z=vp.GetRow(3)*pad;var x=vp.GetRow(0);var y=vp.GetRow(1);
+                a=z;b=z+x;c=z-x;d=z+y;e=z-y;
+            }
+            static bool Hit(in Vector4 p,in Vector3 m,in Vector3 s)=>
+                p.x*m.x+p.y*m.y+p.z*m.z+p.w+Math.Abs(p.x)*s.x+Math.Abs(p.y)*s.y+Math.Abs(p.z)*s.z>=0;
+            public bool Sees(in Vector3 middle,in Vector3 half)=>Hit(a,middle,half)&&Hit(b,middle,half)&&Hit(c,middle,half)&&Hit(d,middle,half)&&Hit(e,middle,half);
         }
         internal int FixedBudget; // 0 follows head motion and missed frames
         DetailPriority detailPriority;
@@ -310,6 +355,7 @@ namespace RigsV6
                 float turn=(gaze-prevGaze).magnitude/Mathf.Max(.001f,dt);
                 spin=prevGaze==Vector3.zero||dt<=0||dt>.2f?Quaternion.identity:
                     Quaternion.Slerp(spin,Quaternion.FromToRotation(prevGaze,gaze),.5f);
+                drift=prevGaze==Vector3.zero||dt<=0||dt>.2f||(eye-prevEye).sqrMagnitude>1f?Vector3.zero:Vector3.Lerp(drift,eye-prevEye,.2f);
                 float travel=(eye-prevEye).magnitude*r.left.camera.w/Mathf.Max(.001f,dt);
                 bool late=dt>.0208f&&dt<.2f;
                 bool fast=turn>1.3f||travel>1.4f;
@@ -365,29 +411,40 @@ namespace RigsV6
                 bool ahead=Flow&&Adaptive&&Mathf.Abs(lead)>.5f;
                 var nextView=centerView;
                 if(ahead)nextView=centerView*Matrix4x4.Translate(eye)*Matrix4x4.Rotate(Quaternion.AngleAxis(-lead,pole))*Matrix4x4.Translate(-eye);
+                bool fetch=Flow&&Adaptive;
+                var soon=fetch?eye+Vector3.ClampMagnitude(drift*FetchFrames,MaxTravel):eye;
+                var soonView=nextView*Matrix4x4.Translate(eye-soon);
                 var turn=Vector3.ClampMagnitude(forward-priorForward,.25f);
                 priorForward=forward;
                 if(Near)Array.Clear(warm,0,warm.Length);
+                // A cell on display leaves a little later than it enters.
+                float enter=Smooth?1.025f:1.01f,leave=Smooth?1.065f:Motion?1.024f:1.01f;
+                var leftIn=new Frustum(r.left.vp,enter);var rightIn=new Frustum(r.right.vp,enter);
+                var leftOut=new Frustum(r.left.vp,leave);var rightOut=new Frustum(r.right.vp,leave);
+                var nextIn=new Frustum(nextView,enter);var nextOut=new Frustum(nextView,leave);
+                var leftWide=new Frustum(r.left.vp,1.45f);var rightWide=new Frustum(r.right.vp,1.45f);
+                var soonWide=new Frustum(soonView,1.2f);
+                bool Seen(bool shown,in Vector3 m,in Vector3 s)=>shown?
+                    leftOut.Sees(m,s)||rightOut.Sees(m,s)||ahead&&nextOut.Sees(m,s):
+                    leftIn.Sees(m,s)||rightIn.Sees(m,s)||ahead&&nextIn.Sees(m,s);
                 for(int i=0;i<cells;i++){
-                    float pad=Smooth?(planned[i]<0?1.025f:1.065f):Motion?(planned[i]<0?1.01f:1.024f):1.01f;
                     // Distant cells stay until their splats have left the view. Near ones would take
                     // too much of the budget that way, and their finer levels reach less far.
                     distant[i]=Flow&&Adaptive&&(focus[i]-eye).sqrMagnitude>Far*Far;
                     var mid=distant[i]?wideCenters[i]:centers[i];var half=distant[i]?wideExtents[i]:extents[i];
-                    if(FreezeFrustum?planned[i]<0:!Visible(r.left.vp,mid,half,pad)&&!Visible(r.right.vp,mid,half,pad)
-                        &&!(ahead&&Visible(nextView,mid,half,pad))){
+                    if(FreezeFrustum?planned[i]<0:!Seen(planned[i]>=0,mid,half)){
                         if(planned[i]>=0)Exited++;
                         desired[i]=-1;
                         // Outside BOTH eyes only. Rank the leading edge higher during a turn.
                         if(Near && h.counts[i+cells]>h.counts[i] &&
-                           (Visible(r.left.vp,centers[i],extents[i],1.45f)||Visible(r.right.vp,centers[i],extents[i],1.45f))){
-                            Vector3 v=focus[i]-eye;
+                           (leftWide.Sees(centers[i],extents[i])||rightWide.Sees(centers[i],extents[i])||fetch&&soonWide.Sees(mid,half))){
+                            Vector3 v=focus[i]-soon;
                             float d=v.magnitude+.01f;
                             float proximity=Distance(d,h.boxes[10*i+9]);
                             float score=(1+3*Vector3.Dot(turn,v)/d)/(1+d);
                             for(int level=1;level<=(proximity<6?2:1);level++){
                                 int page=i+cells*level;
-                                if(slots[page]!=null||h.counts[page]<=h.counts[i])continue;
+                                if(slots[page]!=null||h.counts[page]<=h.counts[i]||tick<barred[page])continue;
                                 priority[page]=score/level;
                                 fringe.Add(page);
                             }
@@ -403,7 +460,7 @@ namespace RigsV6
                     float span=Mathf.Max(h.boxes[10*i+9],.01f);
                     float edge=Mathf.Max(Mathf.Abs(clip.x),Mathf.Abs(clip.y))/Mathf.Max(.01f,clip.w);
                     if(Smooth)edge=.88f*Mathf.Sqrt(clip.x*clip.x+clip.y*clip.y)/Mathf.Max(.01f,clip.w);
-                    float cut=Mathf.Pow(edge,4);
+                    float cut=edge*edge*edge*edge;
                     if(rank.border>0)cut=Mathf.Pow(Mathf.Max(Mathf.Abs(clip.x),Mathf.Abs(clip.y))/(Mathf.Max(.01f,clip.w)*rank.border),8);
                     float weight=Mathf.Sqrt(span)/(dist+.25f*span)/(1+cut);
                     if(rank.falloff!=0)weight*=Mathf.Pow(dist+.25f*span,rank.falloff);
@@ -420,8 +477,9 @@ namespace RigsV6
                     if(Vector3.Dot(delta,forward)<0)weight*=.05f;
                     for(int id=i+cells;id<h.counts.Length;id+=cells){
                         if(h.counts[id]<=h.counts[i])continue;
-                        if(Near&&Tier(id)>=2){
-                            float bound=Tier(id)>=3?2.8f:7.5f;
+                        int tier=Tier(id);bool held=planned[i]==id;
+                        if(Near&&tier>=2){
+                            float bound=tier>=3?2.8f:7.5f;
                             // Require enough projected error for a whole detail page.
                             // This prevents one dense rectangular leaf on a distant wall.
                             if(Smooth){
@@ -429,34 +487,34 @@ namespace RigsV6
                                 float pixels=spacing*r.left.focal/Mathf.Max(.01f,dist*r.left.camera.w);
                                 if(FinePages){
                                     // Reserve original splats for undersampled surfaces within arm's reach.
-                                    if(id>=leaf&&(dist>.72f||pixels<(planned[i]==id?15f:19f)))continue;
-                                    bound=id>=leaf?.72f:Tier(id)>=3?3.5f:5.25f;
-                                    if(pixels<(planned[i]==id?5f:6.5f))continue;
+                                    if(id>=leaf&&(dist>.72f||pixels<(held?15f:19f)))continue;
+                                    bound=id>=leaf?.72f:tier>=3?3.5f:5.25f;
+                                    if(pixels<(held?5f:6.5f))continue;
                                 }else{
-                                    if(pixels<(planned[i]==id?7f:9f))continue;
-                                    bound=Tier(id)>=3?2.2f:5.25f;
+                                    if(pixels<(held?7f:9f))continue;
+                                    bound=tier>=3?2.2f:5.25f;
                                 }
                             }
-                            if(Distance(dist,span)>bound*(planned[i]==id?1f:.90f))continue;
+                            if(Distance(dist,span)>bound*(held?1f:.90f))continue;
                         }
-                        float bias=Motion?(planned[i]==id?1.24f:slots[id]!=null?1.035f:1f):
+                        float bias=Motion?(held?1.24f:slots[id]!=null?1.035f:1f):
                             slots[id]!=null?(focused?1.12f:1.035f):1f;
                         if(Adaptive){
-                            bool live=planned[i]==id&&!release;
+                            bool live=held&&!release;
                             bias=live?(Flow?4f:FocusDetail?4.25f:Steady?3f:Smooth?2.25f:1.75f):slots[id]!=null?1.15f:1f;
                             // Prefer leaf detail at the fixation point, avoid distant oversized pages.
                             float z=Vector3.Dot(delta,forward);
                             float off=Mathf.Max(0,delta.sqrMagnitude-z*z)/Mathf.Max(.001f,z*z);
                             // Flatten both the center bonus and the edge penalty of the finer levels.
                             if(rank.center!=1)off=Mathf.Lerp(.03f,off,rank.center);
-                            if(Tier(id)>=2)bias*=rank.deep;
+                            if(tier>=2)bias*=rank.deep;
                             if(Surface&&h.rest==24){
                                 // Reserve more intermediate coverage across the field instead of a few expensive leaves.
-                                if(Tier(id)>=3)bias*=.53f+.95f/(1f+off*44f);
-                                else if(Tier(id)>=2)bias*=.91f+.56f/(1f+off*22f);
+                                if(tier>=3)bias*=.53f+.95f/(1f+off*44f);
+                                else if(tier>=2)bias*=.91f+.56f/(1f+off*22f);
                             }
-                            else if(Tier(id)>=3)bias*=.79f+1.02f/(1f+off*32f);
-                            else if(Tier(id)>=2)bias*=.96f+.67f/(1f+off*32f);
+                            else if(tier>=3)bias*=.79f+1.02f/(1f+off*32f);
+                            else if(tier>=2)bias*=.96f+.67f/(1f+off*32f);
                         }
                         if(Detail){
                             // Only magnify near surfaces, with a continuous falloff
@@ -467,14 +525,14 @@ namespace RigsV6
                             float front=Mathf.Clamp01(z/dist);
                             float axis=front*front;
                             if(rank.center!=1&&z>0)axis=Mathf.Lerp(.75f,axis,rank.center);
-                            if(Tier(id)>=2 && Tier(id)<3)bias*=1f+near*(1.9f+3.1f*axis);
-                            if(Tier(id)>=3)bias*=1f+near*near*axis*axis*6.5f;
-                            if(FinePages&&Tier(id)>=3){
+                            if(tier>=2 && tier<3)bias*=1f+near*(1.9f+3.1f*axis);
+                            if(tier>=3)bias*=1f+near*near*axis*axis*6.5f;
+                            if(FinePages&&tier>=3){
                                 float proximity=Mathf.Clamp01((3.75f-dist)/2f);
                                 bias*=1+rank.near*proximity*proximity*(2.5f+2.5f*axis);
                             }
                         }
-                        if(distant[i]&&planned[i]==id&&!release)bias*=2f;
+                        if(distant[i]&&held&&!release)bias*=2f;
                         priority[id]=weight/Mathf.Sqrt(h.counts[id])*bias;
                         if(Balanced){
                             // Near a wall, edges of the image have almost the same
@@ -486,8 +544,8 @@ namespace RigsV6
                             if(z>0&&blend>0){
                                 float depth=Mathf.Max(z,dist*.70f);
                                 float resolution=area/Mathf.Sqrt(h.counts[id]);
-                                float gain=id>=leaf?.85f:Tier(id)>=3?1.12f:Tier(id)>=2?1.08f:1;
-                                float stable=planned[i]==id?1.45f:1;
+                                float gain=id>=leaf?.85f:tier>=3?1.12f:tier>=2?1.08f:1;
+                                float stable=held?1.45f:1;
                                 float nearScore=resolution*gain*stable*8f/(depth+.12f)/(1+.18f*edge*edge);
                                 priority[id]=Mathf.Lerp(priority[id],nearScore,blend*blend*(3f-2f*blend));
                             }
@@ -496,7 +554,7 @@ namespace RigsV6
                     }
                 }
                 release=false;
-                candidates.Sort((a,b)=>priority[a]==priority[b]?a-b:priority[b].CompareTo(priority[a]));
+                Sort(candidates,priority);
                 if(far){
                     Array.Copy(desired,steady,cells);
                     int plan=used,limit=Math.Min(FarBudget,Capacity-3200);
@@ -530,9 +588,18 @@ namespace RigsV6
                     if(slots[id]==null)requests.Add(id);
                 }
                 Missing=requests.Count;
+                if(fetch&&!remote){
+                    // What just missed the budget is wanted next.
+                    int near=0;
+                    foreach(int id in candidates){
+                        if(free.Count<=512||near==Next)break;
+                        if(slots[id]!=null||desired[id%cells]>=id||tick<barred[id])continue;
+                        warm[id]=true;requests.Add(id);near++;
+                    }
+                }
                 if(Near&&fringe.Count!=0&&free.Count>256){
-                    fringe.Sort((a,b)=>priority[b].CompareTo(priority[a]));
-                    for(int j=0;j<Math.Min(Flow?18:32,fringe.Count);j++){
+                    Sort(fringe,priority);
+                    for(int j=0;j<Math.Min(fetch&&!remote?Fetches:Flow?18:32,fringe.Count);j++){
                         int page=fringe[j];
                         warm[page]=true;
                         requests.Add(page);
@@ -545,52 +612,103 @@ namespace RigsV6
         public bool DecodeNext(RangeSource source){
             int id=-1;
             lock(gate){
-                if(uploads.Count>=(Steady&&cells>8192?10:5))return false;
+                if(uploads.Count>=MaxPages||queued>=2*FrameSplats)return false;
                 foreach(int page in requests)if(!busy[page]&&slots[page]==null){
                     id=page;busy[id]=true;break;
                 }
             }
             if(id<0)return false;
-            int block=1+id-cells;
-            var rows=Decode(source.Read(start[block],h.sizes[block]),h.counts[id]);
+            var rows=Decode(source,1+id-cells,h.counts[id]);
             lock(gate){
-                uploads.Enqueue((id,rows));
-                long n=0;foreach(var page in uploads)n+=page.rows.Length*4;
-                QueuePeak=Math.Max(n,QueuePeak);
+                uploads.Enqueue((id,rows));queued+=h.counts[id];
+                QueuePeak=Math.Max(4L*queued*Stride,QueuePeak);
             }
             return true;
         }
-        void Upload(RigsGpu gpu,int id,uint[] rows){
+        // Small chunks cost little to copy, so a frame is limited by splats as well as by chunks.
+        const int FrameSplats=4096,MaxPages=96;
+        int queued; // splats in the upload queue
+        // Chunks in memory. Finding one to drop must not visit every chunk of the scan.
+        readonly List<int> resident=new List<int>();
+        readonly int[] place,barred; // barred: no fetching ahead before this plan, the chunk was just dropped unused
+        ulong[] order=new ulong[1024];
+        readonly List<int> stale=new List<int>();
+        int nextStale,trimmed;
+        // Ascending order of these keys is descending value, then ascending id.
+        static ulong Key(float value,int id){
+            int bits=BitConverter.SingleToInt32Bits(value);
+            uint up=bits<0?~(uint)bits:(uint)bits|0x80000000;
+            return (ulong)~up<<32|(uint)id;
+        }
+        // Sorts without a comparison callback, which is slow on the headset.
+        void Sort(List<int> ids,float[] values){
+            int n=ids.Count;
+            if(order.Length<n)order=new ulong[Math.Max(n,2*order.Length)];
+            for(int i=0;i<n;i++)order[i]=Key(values[ids[i]],ids[i]);
+            Array.Sort(order,0,n);
+            for(int i=0;i<n;i++)ids[i]=(int)(uint)order[i];
+        }
+        // Ranks everything that may go, once per frame with evictions.
+        void FindStale(){
+            stale.Clear();nextStale=0;
+            int n=0;
+            if(order.Length<resident.Count)order=new ulong[Math.Max(resident.Count,2*order.Length)];
+            foreach(int i in resident){
+                int cell=i%cells;
+                bool shown=current[cell]==i||prior[cell]==i;
+                if(desired[cell]==i||Smooth&&shown)continue;
+                float score=tick-lastUse[i];
+                if(Adaptive){
+                    // Protect displayed and fading pages, then favour frequently reused small pages.
+                    if(shown)score-=100000;
+                    score=(score+1)*Mathf.Sqrt(slots[i].Length)/(1+.55f*Math.Min(uses[i],6));
+                }
+                order[n++]=Key(score,i);
+            }
+            Array.Sort(order,0,n);
+            for(int i=0;i<n;i++)stale.Add((int)(uint)order[i]);
+        }
+        void Drop(int id){
+            foreach(int block in slots[id])free.Push(block);
+            int at=place[id],last=resident[resident.Count-1];
+            resident[at]=last;place[last]=at;resident.RemoveAt(resident.Count-1);
+            preloaded[id]=false;slots[id]=null;Evictions++;Resident--;
+        }
+        readonly List<(int block,uint[] rows,int from,int count)> writes=new List<(int,uint[],int,int)>();
+        uint[] staging=Array.Empty<uint>();
+        void Upload(int id,uint[] rows){
             int blocks=(h.counts[id]+63)/64;
             while(free.Count<blocks){
-                int old=-1;
-                float worst=float.NegativeInfinity;
-                for(int i=cells;i<slots.Length;i++){
-                    int cell=i%cells;
-                    if(slots[i]==null||desired[cell]==i||Smooth&&(current[cell]==i||prior[cell]==i))continue;
-                    float score=tick-lastUse[i];
-                    if(Adaptive){
-                        // Protect displayed and fading pages, then favour frequently reused small pages.
-                        if(current[cell]==i||prior[cell]==i)score-=100000;
-                        score=(score+1)*Mathf.Sqrt(slots[i].Length)/(1+.55f*Math.Min(uses[i],6));
-                    }
-                    if(score>worst){old=i;worst=score;}
+                if(nextStale>=stale.Count){
+                    FindStale();
+                    if(stale.Count==0)throw new InvalidOperationException("Spatial cache overflow");
                 }
-                if(old<0)throw new InvalidOperationException("Spatial cache overflow");
-                for(int k=slots[old].Length-1;k>=0;k--)free.Push(slots[old][k]);
-                preloaded[old]=false;slots[old]=null;Evictions++;Resident--;
+                Drop(stale[nextStale++]);
             }
             var pages=slots[id]=new int[blocks];
-            for(int k=0;k<blocks;k++)pages[k]=free.Pop();
-            for(int k=0;k<blocks;){
-                int j=k+1;while(j<blocks&&pages[j]==pages[j-1]+1)j++;
-                gpu.PutSpatial(baseCount+pages[k]*64,rows,k*64,Math.Min(h.counts[id],j*64)-k*64);
-                k=j;
+            for(int k=0;k<blocks;k++){
+                pages[k]=free.Pop();
+                writes.Add((pages[k],rows,k*64,Math.Min(64,h.counts[id]-k*64)));
             }
+            place[id]=resident.Count;resident.Add(id);
             if(uses[id]++>0)Reloads++;
             Resident++;Loads++;
             if(desired[id%cells]==id){Missing--;dirty=true;}
             else{OffscreenLoads++;preloaded[id]=true;lastUse[id]=tick;}
+        }
+        // One copy per run of neighbouring blocks instead of one per chunk.
+        void Flush(RigsGpu gpu){
+            if(writes.Count==0)return;
+            writes.Sort((a,b)=>a.block-b.block);
+            int size=64*Stride;
+            if(staging.Length<writes.Count*size)staging=new uint[Math.Max(writes.Count*size,2*staging.Length)];
+            for(int k=0;k<writes.Count;k++)Array.Copy(writes[k].rows,writes[k].from*Stride,staging,k*size,writes[k].count*Stride);
+            for(int k=0;k<writes.Count;){
+                int j=k+1;while(j<writes.Count&&writes[j].block==writes[j-1].block+1)j++;
+                gpu.PutSpatial(baseCount+writes[k].block*64,staging,k*64,(j-k)*64);
+                k=j;
+            }
+            writes.Clear();
         }
         void WriteBlocks(int id,int i,float stamp,ref int k){
             int n=h.counts[id];
@@ -809,6 +927,7 @@ namespace RigsV6
             Plan(pending);
             lock(gate){SmoothMap();gpu.PutTable(map);}
         }
+        readonly List<uint[]> done=new List<uint[]>();
         public bool Publish(RigsGpu gpu){
             if(observed){
                 // Replan immediately after a budget change or snap turn.
@@ -822,13 +941,25 @@ namespace RigsV6
             }
             lock(gate){
                 bool consumed=false;
-                int uploadsPerFrame=Steady&&cells>8192?10:Steady&&cells>5000?5:focused?3:6;
-                for(int n=0;n<uploadsPerFrame&&uploads.Count>0;n++){
-                    var (id,rows)=uploads.Dequeue();busy[id]=false;
-                    consumed=true;
-                    if(desired[id%cells]==id||Near&&warm[id]&&desired[id%cells]<0&&free.Count>256+(h.counts[id]+63)/64)
-                        Upload(gpu,id,rows);
+                nextStale=0;stale.Clear();
+                // Let go of chunks that have been out of use for a while, so new ones never wait for room.
+                if(Flow&&free.Count<Spare&&trimmed!=tick){
+                    trimmed=tick;FindStale();
+                    for(int n=0;n<MaxPages&&free.Count<Spare&&nextStale<stale.Count;nextStale++)
+                        if(tick-lastUse[stale[nextStale]]>Idle){int old=stale[nextStale];Drop(old);barred[old]=tick+Rest;n++;}
                 }
+                for(int n=0,splats=0;n<MaxPages&&uploads.Count>0;n++){
+                    var (id,rows)=uploads.Peek();
+                    if(n>0&&splats+h.counts[id]>FrameSplats)break;
+                    uploads.Dequeue();busy[id]=false;
+                    splats+=h.counts[id];queued-=h.counts[id];
+                    consumed=true;done.Add(rows);
+                    if(desired[id%cells]==id||Near&&(Flow||warm[id]&&desired[id%cells]<0)&&free.Count>256+(h.counts[id]+63)/64)
+                        Upload(id,rows);
+                }
+                Flush(gpu);
+                foreach(var rows in done)ArrayPool<uint>.Shared.Return(rows);
+                done.Clear();
                 if(fastActive&&Steady&&fading)dirty=true;
                 if(!dirty&&fading){
                     for(int i=0;i<cells;i++)if(prior[i]>=0&&Clock+1-since[i]>=Duration){dirty=true;break;}

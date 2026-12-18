@@ -16,6 +16,7 @@ The user wants the local [progress page](../Progress.html) kept open and updated
 - [Quest 2 Flow and Silk results](quest/QUEST-SILK-DEVICE.md) describes the latest headset tests and their limits.
 - [Refitted detail levels](quest/QUEST-REFINE.md) covers the newest quality work: refitted copies of all three scans in `outputs/Sharp`, what extra sublevels cost, and the licence note. On Quest 2 the refitted Church holds 71.8 fps, like the original. Haus and Lioness are measured on PC only.
 - [Flicker of distant parts](quest/QUEST-FAR.md) explains why far sky and trees flickered in Church and what changed in the player. Flicker measured on PC, Church still runs at 71.8 fps on Quest 2 with both fixes. A look at the second one, for head turns, in the headset is open.
+- [Faster chunk loading](quest/QUEST-CHUNKS.md) explains why detail arrived late while walking and what changed in player 0.1.8. Measured on PC, the Quest 2 run and a look in the headset are open.
 - [Occlusion culling](quest/QUEST-OCCLUSION.md) measures how much of Church is hidden by itself and tests a depth map made from the largest splats. It removes 38% of the blending on PC but costs 4.8 ms on Quest 2, so it was not added.
 - [Converting inside Unity](guides/UNITY-CONVERT.md) covers **RIGS → Convert...** from the separate [RigsConverter](../packages/RigsConverter/README.md) plugin, its C# packer and the optional sharpening of any scan. Its output has not run on Quest 2.
 - [Range and FOV detail priority](quest/QUEST-PRIORITY.md) covers the Detail menu option, its PC results and limits.
