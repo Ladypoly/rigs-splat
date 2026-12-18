@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5
+
+- Spatial scans: distant sky and trees no longer vanish in one frame while they still reach into the view. Distant cells also keep their level when the splat budget changes with head motion.
+- When fades exceed the splat cap by a little, the smallest sufficient fade is cut short instead of the first one found.
+
 ## 0.1.4
 
 - On Quest the splats no longer break URP's single native render pass. The selection and sort is recorded before the camera draws anything, and the draw declares foveation and multiview render regions as URP's own passes do. A compute pass between the opaque and transparent passes, or a draw with other foveation, ends the native render pass, and with a memoryless MSAA target the picture drawn so far is lost.

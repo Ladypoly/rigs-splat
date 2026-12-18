@@ -24,6 +24,13 @@ namespace RigsV6
         readonly long[] start;
         readonly int[] coarse,desired,lastUse;
         readonly float[] priority;
+        // Past the reach of the middle levels a cell only has its first two levels to choose from.
+        // Those cells are planned with a fixed budget, so head motion does not switch them back and forth.
+        const float Far=10f;
+        const int FarBudget=54000;
+        readonly bool[] distant;
+        readonly int[] steady;
+        bool far; // any distant cell in view
         readonly bool[] busy;
         readonly int[][] slots;
         readonly uint[] map;
@@ -32,6 +39,7 @@ namespace RigsV6
         readonly List<int> candidates=new List<int>(),requests=new List<int>();
         readonly Stack<int> free=new Stack<int>();
         readonly Vector3[] centers,extents,focus;
+        readonly Vector3[] wideCenters,wideExtents; // including the size of the splats
         int tick,step,lastLimit;
         Vector3 lastForward,lastEye;
         bool focused;
@@ -163,14 +171,16 @@ namespace RigsV6
                 &&h.sizes?.Length==1+(h.levels-1)*h.cells&&h.counts?.Length==h.levels*h.cells&&h.boxes?.Length==10*h.cells
                 &&Array.TrueForAll(h.boxes,float.IsFinite));
             var cache=new SpatialCache(h,offset,length,quality);
+            var records=cache.Decode(source.Read(offset,h.sizes[0]),cache.baseCount);
+            cache.Grow(records);
             var boxes=new Vector4[2*cache.map.Length/4];
             for(int i=0;i<h.cells;i++){
-                boxes[2*i]=cache.centers[i]-cache.extents[i];
-                boxes[2*i+1]=cache.centers[i]+cache.extents[i];
+                boxes[2*i]=cache.wideCenters[i]-cache.wideExtents[i];
+                boxes[2*i+1]=cache.wideCenters[i]+cache.wideExtents[i];
             }
             h.count=cache.map.Length/4*64;h.vertices=1;h.atlas=new[]{1,1,1};
             return new RigsClip{info=h,spatial=cache,dense=quality,
-                records=cache.Decode(source.Read(offset,h.sizes[0]),cache.baseCount),clusters=cache.map,
+                records=records,clusters=cache.map,
                 bounds=new[]{boxes},atlas=new byte[3]};
         }
         SpatialCache(RigsClip.Header header,long offset,long length,bool quality){
@@ -181,8 +191,8 @@ namespace RigsV6
                 start[j]=offset;offset+=size;
             }
             Check(offset==length);
-            coarse=new int[cells];desired=new int[cells];
-            centers=new Vector3[cells];extents=new Vector3[cells];focus=new Vector3[cells];
+            distant=new bool[cells];steady=new int[cells];coarse=new int[cells];desired=new int[cells];
+            centers=new Vector3[cells];extents=new Vector3[cells];wideCenters=new Vector3[cells];wideExtents=new Vector3[cells];focus=new Vector3[cells];
             leaf=(h.levels-1)*cells;
             int[] totals=new int[h.levels];
             for(int i=0;i<cells;i++){
@@ -210,6 +220,33 @@ namespace RigsV6
             fastFade=new bool[cells];fadeReserved=new int[cells];resolved=new int[cells];current=new int[cells];prior=new int[cells];since=new float[cells];planned=new int[cells];
             Array.Fill(prior,-1);Array.Fill(current,-1);
             Map();
+        }
+        // The stored boxes hold splat centers. Sky and tree splats can reach 20 degrees further, and
+        // would vanish in one frame while still in view. Level zero is the widest, so it sets the reach.
+        void Grow(uint[] rows){
+            for(int i=0;i<cells;i++){
+                var lo=centers[i]-extents[i];var hi=centers[i]+extents[i];
+                for(int n=0;n<h.counts[i];n++){
+                    int d=(coarse[i]+n)*Stride;
+                    float F(int k)=>BitConverter.Int32BitsToSingle(unchecked((int)rows[d+k]));
+                    float H(int k)=>Mathf.HalfToFloat((ushort)(rows[d+(k>>1)]>>(16*(k&1))));
+                    float Q(int k)=>(short)(rows[d+3+(k>>1)]>>(16*(k&1)))/32767f;
+                    float w=Q(0),x=Q(1),y=Q(2),z=Q(3),size=w*w+x*x+y*y+z*z;
+                    // Same cutoff as the vertex shader.
+                    float radius=1.04f*Mathf.Min(2.18f,Mathf.Sqrt(2.29f*Mathf.Log(Mathf.Max(1,H(13)*60))));
+                    if(!(radius>0&&size>.5f))continue;
+                    float s=2/size,a=radius*Mathf.Exp(H(10)),b=radius*Mathf.Exp(H(11)),c=radius*Mathf.Exp(H(12));
+                    float Reach(float u,float v,float t)=>Mathf.Sqrt(u*u*a*a+v*v*b*b+t*t*c*c);
+                    var reach=new Vector3(
+                        Reach(1-s*(y*y+z*z),s*(x*y-z*w),s*(x*z+y*w)),
+                        Reach(s*(x*y+z*w),1-s*(x*x+z*z),s*(y*z-x*w)),
+                        Reach(s*(x*z-y*w),s*(y*z+x*w),1-s*(x*x+y*y)));
+                    if(!float.IsFinite(reach.x+reach.y+reach.z))continue;
+                    var p=new Vector3(F(0),F(1),F(2));
+                    lo=Vector3.Min(lo,p-reach);hi=Vector3.Max(hi,p+reach);
+                }
+                wideCenters[i]=(lo+hi)*.5f;wideExtents[i]=(hi-lo)*.5f;
+            }
         }
         uint[] Decode(byte[] block,int n){
             byte[] raw=RigsClip.Inflate(block,0,block.Length,n*Stride*4);
@@ -301,12 +338,14 @@ namespace RigsV6
                     int refined=0;
                     for(int i=0;i<cells;i++)if(desired[i]>=cells)refined++;
                     headroom=Mathf.Clamp(2*refined,Reserve,3200)+(int)(rank.headroom*Mathf.Clamp01((refined-800)/800f));
+                    // Distant cells enter earlier, while the first fades of a turn still run.
+                    if(far)headroom+=256;
                 }
                 budget=Math.Min(budget,Capacity-headroom);
             }
             var eye=(Vector3)((r.left.camera+r.right.camera)*.5f);
             var forward=((Vector3)(r.left.depth+r.right.depth)).normalized;
-            int used=0;
+            int used=0;far=false;
             lock(gate){
                 Array.Copy(desired,planned,cells);
                 var centerView=r.left.vp;
@@ -320,7 +359,11 @@ namespace RigsV6
                 if(Near)Array.Clear(warm,0,warm.Length);
                 for(int i=0;i<cells;i++){
                     float pad=Smooth?(planned[i]<0?1.025f:1.065f):Motion?(planned[i]<0?1.01f:1.024f):1.01f;
-                    if(FreezeFrustum?planned[i]<0:!Visible(r.left.vp,centers[i],extents[i],pad)&&!Visible(r.right.vp,centers[i],extents[i],pad)){
+                    // Distant cells stay until their splats have left the view. Near ones would take
+                    // too much of the budget that way, and their finer levels reach less far.
+                    distant[i]=Flow&&Adaptive&&(focus[i]-eye).sqrMagnitude>Far*Far;
+                    var mid=distant[i]?wideCenters[i]:centers[i];var half=distant[i]?wideExtents[i]:extents[i];
+                    if(FreezeFrustum?planned[i]<0:!Visible(r.left.vp,mid,half,pad)&&!Visible(r.right.vp,mid,half,pad)){
                         if(planned[i]>=0)Exited++;
                         desired[i]=-1;
                         // Outside BOTH eyes only. Rank the leading edge higher during a turn.
@@ -343,6 +386,7 @@ namespace RigsV6
                     used+=h.counts[i];desired[i]=i;
                     Vector3 delta=focus[i]-eye;
                     float dist=delta.magnitude+.01f;
+                    if(distant[i])far=true;
                     var clip=r.left.vp*new Vector4(focus[i].x,focus[i].y,focus[i].z,1);
                     float span=Mathf.Max(h.boxes[10*i+9],.01f);
                     float edge=Mathf.Max(Mathf.Abs(clip.x),Mathf.Abs(clip.y))/Mathf.Max(.01f,clip.w);
@@ -418,6 +462,7 @@ namespace RigsV6
                                 bias*=1+rank.near*proximity*proximity*(2.5f+2.5f*axis);
                             }
                         }
+                        if(distant[i]&&planned[i]==id&&!release)bias*=2f;
                         priority[id]=weight/Mathf.Sqrt(h.counts[id])*bias;
                         if(Balanced){
                             // Near a wall, edges of the image have almost the same
@@ -440,7 +485,22 @@ namespace RigsV6
                 }
                 release=false;
                 candidates.Sort((a,b)=>priority[a]==priority[b]?a-b:priority[b].CompareTo(priority[a]));
+                if(far){
+                    Array.Copy(desired,steady,cells);
+                    int plan=used,limit=Math.Min(FarBudget,Capacity-3200);
+                    foreach(int id in candidates){
+                        int cell=id%cells,prev=steady[cell];
+                        if(id<=prev)continue;
+                        int extra=h.counts[id]-h.counts[prev];
+                        if(plan+extra<=limit){steady[cell]=id;plan+=extra;}
+                    }
+                    foreach(int id in candidates){
+                        int cell=id%cells,extra=h.counts[id]-h.counts[cell];
+                        if(distant[cell]&&steady[cell]==id&&used+extra<=budget){desired[cell]=id;used+=extra;}
+                    }
+                }
                 foreach(int id in candidates){
+                    if(distant[id%cells])continue;
                     int cell=id%cells,prev=desired[cell];
                     if(id<=prev)continue;
                     int extra=h.counts[id]-h.counts[prev];
@@ -572,6 +632,17 @@ namespace RigsV6
             }
             // After a teleport the newly visible pinned proxies may use the
             // fade reserve. Free only what is required before admitting upgrades.
+            // A few splats too many: cut the smallest fade that frees enough, so a large one does not jump.
+            while(total>Capacity&&total<=Capacity+1000&&blocks<=blockCount){
+                int best=-1;
+                for(int i=0;i<cells;i++){
+                    if(prior[i]<0)continue;
+                    int n=h.counts[prior[i]],b=best<0?0:h.counts[prior[best]],excess=total-Capacity;
+                    if(best<0||(n>=excess?b<excess||n<b:n>b))best=i;
+                }
+                if(best<0||h.counts[prior[best]]==0)break;
+                total-=h.counts[prior[best]];blocks-=Blocks(prior[best]);prior[best]=-1;Interrupted++;
+            }
             if(total>Capacity||blocks>blockCount){
                 for(int i=0;i<cells&&(total>Capacity||blocks>blockCount);i++){
                     int old=prior[i];

@@ -1,0 +1,51 @@
+# Flicker of distant parts
+
+On Quest 2 the refitted Church only flickered on very far background elements. Two causes were found on PC and fixed in the player on 18 December 2026. The scan files are unchanged.
+
+**Status:** measured on PC. The new build is installed on Quest 2, but its speed and the flicker in the headset have not been checked yet.
+
+## Causes
+
+1. **Splats larger than their cell.** The visibility test used a box around the splat centers. Sky and tree splats reach up to 20 degrees and more past it, so they vanished in one frame, without a fade, while still partly in view. Distant cells now use a box that includes the splat size. It is computed from the first level when the file opens.
+2. **Budget changes with head motion.** The splat budget falls from 62,500 to 50,000 in motion and rises again at rest. Distant cells have the lowest rank, so they lost their level and got it back each time. They are now planned with a fixed budget of 54,000 and hold their level twice as strongly. Nearby cells take up the changes.
+
+Distant means over 10 scan units. Past 7.5 units only the first two levels are used. Lioness has no such cells and is unchanged.
+
+## PC results, Church
+
+Three standing positions, 24 seconds each, with sway and a head turn every four seconds. 750 x 824, left eye.
+
+| Measure | Before | After |
+| --- | ---: | ---: |
+| Level changes past 12 units | 8,926 | 2,881 |
+| Of these, undone within 5 seconds | 5,306 | 1,375 |
+| Pixels changed over half a second at rest, 12 to 30 units (per 10,000, three positions) | 28, 116, 83 | 17, 67, 24 |
+| The same, under 12 units | 124, 64, 41 | 184, 104, 56 |
+| Pixels jumping in one frame at the border of the view, 30 to 80 units (per 10,000) | 8.5, 4.6, 3.2 | 1.8, 2.4, 3.2 |
+| Pixels jumping in one frame on the whole route, over 20 levels | 9.1 | 9.0 |
+
+"Changed" and "jumping" mean over 8 brightness levels unless stated. The under 12 units row is the cost: nearby parts now change about half as much again when the head comes to rest, through fades.
+
+## Sharpness
+
+Share of the full scan's edge contrast, nine views per scan.
+
+| | Church | Haus | Lioness |
+| --- | ---: | ---: | ---: |
+| At rest | 75.9 to 75.6 | 69.0 to 68.7 | 75.2, same |
+| Moving | 72.2 to 71.7 | 64.3 to 63.6 | 70.2, same |
+| Close | 69.9 to 69.8 | 56.3 to 55.7 | not measured |
+
+Layers per pixel fall slightly (Church 57.0 to 56.2, Haus 50.5 to 50.1). The cap of 62,500 splats holds on every route. Haus gains little from the fix because few of its pixels are distant.
+
+Larger boxes for all cells were tried and dropped: they cost Haus 3.7 points of edge contrast in motion.
+
+## Reproduction
+
+Set `RIGS_CASES` to `Church-Far|Church|Sharp/Church-Refit.rigs` and `RIGS_LOG` to a name, then run the batch method `RigsV6.Editor.Checks.FarFlicker` with `-force-d3d11`, then `py -3.12 tests/far_report.py <name>`. The distance bands need a debug line in `Splat.shader` before `o.color` is set:
+
+```hlsl
+if(_FarView>0){float far=length(s.pos.xyz-cam.xyz);rgb=float3(far>12.,far>30.,far>80.);}
+```
+
+Declare `float _FarView;` with the other uniforms. Without this line every pixel lands in the wrong band, so add it in a test copy only. It is not in the shipped shader.
