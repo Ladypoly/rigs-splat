@@ -21,7 +21,7 @@ class Archive:
         c=self.cells=h['cells'];self.rest=h['rest'];self.stride=4*(9+(self.rest+1)//2)
         self.counts=np.array(h['counts']).reshape(-1,c);self.levels=len(self.counts)
         self.boxes=np.array(h['boxes'],'f').reshape(c,10)
-        self.start=self.base+np.r_[0,np.cumsum(h['sizes'])]
+        self.start=self.base+np.r_[0,np.cumsum(h['sizes'],dtype=np.int64)]
         assert self.start[-1]==self.path.stat().st_size
     def level(self,l):
         """Rows of one level, in cell order."""
@@ -163,13 +163,15 @@ def ssim(a,b):
 RATE=dict(xyz=.04,quat=.003,scale=.01,alpha=.04,dc=.008,rest=.0006)
 def train(model,cuts,cams,steps,budget=(35000,140000),seed=0,grow=1.,log=None,check=None):
     rng=np.random.default_rng(seed);P=model.p;N=model.free
-    m1={k:torch.zeros_like(P[k][:N]) for k in RATE};m2={k:torch.zeros_like(P[k][:N]) for k in RATE};count=torch.zeros(N,device=dev)
+    count=torch.zeros(N,device=dev)
     score=torch.zeros(N,device=dev);seen=torch.zeros(N,device=dev)
     leaf=model.leaf();t0=time.time();total=0
     shots=torch.empty((len(cams),3,cams[0].h,cams[0].w),dtype=torch.uint8,pin_memory=True)
     with torch.no_grad():
         for i,c in enumerate(cams):shots[i]=(render(leaf,c).clamp(0,1)*255+.5).byte()
     del leaf;torch.cuda.empty_cache();print('references',len(cams),round(time.time()-t0,1),'s',flush=True);t0=time.time()
+    # Allocated after the references, which need the most memory on large scans.
+    m1={k:torch.zeros_like(P[k][:N]) for k in RATE};m2={k:torch.zeros_like(P[k][:N]) for k in RATE}
     for it in range(steps):
         i=int(rng.integers(len(cams)));cam=cams[i]
         size=math.exp(rng.uniform(*np.log(budget)))

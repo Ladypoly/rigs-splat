@@ -104,7 +104,7 @@ namespace RigsV6
                 Buffer.BlockCopy(source.Read(movie.frameOffset,size),0,movie.records,0,size);
                 return movie;
             }
-            if(h.profile=="spatial-gs-1")return SpatialCache.Open(h,source,12+header,length,dense);
+            if(h.profile=="spatial-gs-1")return SpatialCache.Open(h,source,12+header,source?.Size??length,dense);
             if(h.profile=="static-gs-1")return ReadStatic(h,local,source,12+header,length,dense);
             Check(string.IsNullOrEmpty(h.profile)&&h.hierarchy!=null);
             var tree=h.hierarchy;

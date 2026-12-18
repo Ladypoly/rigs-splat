@@ -47,7 +47,24 @@ More levels make each change smaller but about twice as frequent, so they do not
 
 A slower fade helps more. On Haus with four levels, 0.6 s instead of 0.37 s lowered the pixels changing by over 5 levels from 248 to 180. Church keeps 0.37 s: with 0.6 s it cut 127 fades short and changed only 4% fewer pixels.
 
-Extra levels were not tried on Church. Its cells are small: the median cell holds 15 splats at the 200,000 level, while memory is handed out in blocks of 64. More coarse levels would mostly waste memory. A level between 4.2 and 23.9 million could help close up, at roughly 700 MB.
+### Church
+
+Church was tested with 550,000 and 10 million splats added between its five levels.
+
+| Measure | 5 levels | 7 levels |
+| --- | ---: | ---: |
+| File (MB) | 2,065 | 2,808 |
+| Edge contrast, still | 75.9% | 73.8% |
+| Edge contrast, moving | 72.2% | 70.5% |
+| Edge contrast, close up | 69.9% | 71.7% |
+| Pixels changing by over 5 levels | 98 | 80 |
+| Pixels changing by over 20 levels | 9.1 | 6.1 |
+| Layers per pixel | 57.0 | 63.1 |
+| Planning on the PC processor (ms) | 1.84 | 2.15 |
+
+Church stays at five levels. Seven gained 1.7 points close up and changed 19% fewer pixels, but lost about 2 points in the normal views, blended 11% more layers and added 743 MB. The seven-level fit started from the finished five-level one and ran 24,000 steps instead of 36,000, so part of the loss may be shorter fitting.
+
+Spatial files over 2 GB now open in the viewer. Before this, offsets were limited to 2 GB.
 
 Detail cannot exceed the scan. The finest level already holds every source splat.
 

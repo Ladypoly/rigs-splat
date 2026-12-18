@@ -18,7 +18,8 @@ namespace RigsV6
     {
         readonly RigsClip.Header h;
         readonly int capacity,cells,baseCount,blockCount;
-        readonly int[] start,coarse,desired,lastUse;
+        readonly long[] start;
+        readonly int[] coarse,desired,lastUse;
         readonly float[] priority;
         readonly bool[] busy;
         readonly int[][] slots;
@@ -149,7 +150,7 @@ namespace RigsV6
         public long QueuePeak;
         public int Words=>(baseCount+storageBlocks*64)*Stride;
         static void Check(bool ok){if(!ok)throw new InvalidDataException("Invalid RGS6 spatial directory");}
-        public static RigsClip Open(RigsClip.Header h,RangeSource source,int offset,int length,bool quality){
+        public static RigsClip Open(RigsClip.Header h,RangeSource source,long offset,long length,bool quality){
             if(source==null)throw new NotSupportedException("Open spatial files through the range server");
             if(h.levels==0)h.levels=4;
             if(h.tiers==null||h.tiers.Length==0){h.tiers=new int[Mathf.Clamp(h.levels,0,15)];for(int l=0;l<h.tiers.Length;l++)h.tiers[l]=l;}
@@ -169,9 +170,9 @@ namespace RigsV6
                 records=cache.Decode(source.Read(offset,h.sizes[0]),cache.baseCount),clusters=cache.map,
                 bounds=new[]{boxes},atlas=new byte[3]};
         }
-        SpatialCache(RigsClip.Header header,int offset,int length,bool quality){
+        SpatialCache(RigsClip.Header header,long offset,long length,bool quality){
             h=header;cells=h.cells;capacity=quality?200000:50000;
-            start=new int[h.sizes.Length];
+            start=new long[h.sizes.Length];
             for(int j=0;j<start.Length;j++){
                 int size=h.sizes[j];Check(size>=6&&size<8000000&&offset<=length-size);
                 start[j]=offset;offset+=size;

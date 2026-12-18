@@ -27,7 +27,7 @@ def insert(source,dest,totals):
                 if c[i] and c[i]<up[i]:
                     z=r[:,20:26].copy().view('<f2').astype('f')+.4*np.log(up[i]/c[i]);r[:,20:26]=z.astype('<f2').view('u1')
                 rows.append(r)
-            rows=np.concatenate(rows);tiers.append(hi)
+            rows=np.concatenate(rows);tiers.append(3 if hi==4 else hi)  # the last class is reserved for the original splats
         assert len(rows)==n==c.sum();counts.append(c)
         cut=np.r_[0,np.cumsum(c)];groups=[rows] if n==names[0] else [rows[cut[i]:cut[i+1]] for i in range(a.cells)]
         with ThreadPoolExecutor(12) as pool:blocks.append(list(pool.map(lambda r:zlib.compress(r.T.tobytes(),2),groups)))
