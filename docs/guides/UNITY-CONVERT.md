@@ -14,7 +14,7 @@ Everything below was measured on PC on 18 December 2026. No archive from this co
 | Church ruin | 23,925,644 | 21 s |
 | MMA (MINT, through Python) | 1,619 frames | 118 s |
 
-Sharpening took about 10 minutes for Haus and 7 minutes for a scan of 1.4 million splats on an RTX 4090.
+These times, and the sharpening times of about 10 minutes for Haus and 7 minutes for a scan of 1.4 million splats, were measured at full speed on an RTX 4090. By default the converter leaves room for other programs. Sharpening then took 17 minutes for the scan of 1.4 million splats and 18 minutes for a 23.9 million splat Church archive, which used 15.3 GB of graphics memory.
 
 ## Quality
 
