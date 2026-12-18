@@ -2,7 +2,7 @@
 
 On Quest 2 the refitted Church only flickered on very far background elements. Two causes were found on PC and fixed in the player on 18 December 2026. The scan files are unchanged.
 
-**Status:** the first fix was better in the headset, but the distance still flickered a little when the head moved. A second fix is measured on PC and installed on Quest 2. Its speed and look in the headset have not been checked yet.
+**Status:** the first fix was better in the headset, but the distance still flickered a little when the head moved. A second fix is measured on PC, and its speed on Quest 2. Nobody has judged its look in the headset yet.
 
 ## Second fix: head turns
 
@@ -21,6 +21,17 @@ PC, five quick turns of 35 to 75 degrees in 0.45 seconds at three standing posit
 | Over 80 | 0.54 | 0.23 | none | none |
 
 Sharpness changes by at most 0.4 points on all three scans. The cost is more overlap in the picture: 60.7 layers per pixel instead of 56.2 in Church, 51.2 instead of 50.1 in Haus, the same in Lioness. Early entry also cuts more fades short in Church (685 instead of 241 in this test), which is included in the numbers above.
+
+Quest 2, Church, Flow, Balanced, 750 px per eye. Four automatic routes in the order old, new, new, old, where old is the build with the first fix:
+
+| Measure | Before | After |
+| --- | ---: | ---: |
+| Frames per second | 71.8, 71.8 | 71.8, 71.8 |
+| GPU time, mean (ms) | 10.19, 10.09 | 10.44, 10.45 |
+| GPU time, 95th percentile (ms) | 11.4, 11.4 | 11.4, 11.6 |
+| Frames slower than 48 fps | 0, 0 | 0, 0 |
+| Most splats selected (cap 62,500) | 61,547 | 61,974 |
+| Edge contrast, nine views | 73.1% | 72.9% |
 
 `RigsV6.Editor.Checks.FarTurns` renders the turns and `tests/far_turns.py` compares them. It needs the same debug line as below.
 
