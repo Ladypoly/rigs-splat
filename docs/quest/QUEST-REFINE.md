@@ -103,7 +103,7 @@ The archive header has two new optional fields. `fitted` turns off the size and 
 
 ## Reproduction
 
-The refitted files are in `outputs/Sharp` under their original names. The originals are unchanged, and the PC simulator prefers the refitted copy when it exists.
+The refitted files are in `outputs/Sharp` under their original names. The originals are unchanged, and the PC simulator opens whichever file you pick.
 
 ```powershell
 python tools/gs_import/refine_scans.py Church outputs/Sharp/Church-Refit.rigs

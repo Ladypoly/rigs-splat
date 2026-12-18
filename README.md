@@ -106,10 +106,11 @@ The example project can show a small generated courtyard, so you need no files o
 
 2. Open the **RigsUnity** folder in Unity Hub with Unity 6000.3.21f1.
 3. Choose **RIGS → Play Quest 2 simulator**.
+4. Press **Open .rigs file...** and pick `outputs/Demo/Courtyard.rigs`, or any `.rigs` file you converted.
 
 ![The church scan in the PC simulator, one picture for each eye](docs/images/simulator.webp)
 
-Drag to look around, use **W A S D** to move and **Tab** for both eyes. The simulator opens with the courtyard. The picture shows the church scan, which is not included. [All controls](docs/guides/testing.md#run-a-scene-on-pc).
+Drag to look around, use **W A S D** to move and **Tab** for both eyes. The simulator only loads files you open, and starts with your last one. The picture shows the church scan, which is not included. [All controls](docs/guides/testing.md#run-a-scene-on-pc).
 
 ## What works today
 

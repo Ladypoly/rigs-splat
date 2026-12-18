@@ -1,5 +1,7 @@
 # RIGS v6 · Church Near and the desktop Quest preview
 
+> This is a report of an earlier test. The simulator now opens one `.rigs` file that you choose, without scene or technique buttons.
+
 ## Try it in Unity
 
 Open **RigsUnity** with Unity 6000.3.21f1 on Windows and choose **RIGS → Play Quest 2 simulator**, or open **Assets/Sample/QuestSimulator.unity** and press Play. Focus the Game tab. No headset, server or OpenXR session is required. Leave the outputs folder next to RigsUnity.

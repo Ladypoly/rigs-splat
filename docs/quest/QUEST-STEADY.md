@@ -1,5 +1,7 @@
 # Church Steady
 
+> This is a report of an earlier test. The simulator now opens one `.rigs` file that you choose, without scene or technique buttons.
+
 The PC simulator starts with **Steady**. Switch to **Smooth** for the previous renderer, **Steady 4k** for the new renderer on the original pages, or **Crisp** for stronger splat centers. The presets share the same camera pose. Press R to return to the tower. If Unity already has the scene open, restart Play and select Steady in the toolbar.
 
 ## What changed

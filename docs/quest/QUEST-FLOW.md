@@ -1,5 +1,7 @@
 # Church Flow on PC
 
+> This is a report of an earlier test. The simulator now opens one `.rigs` file that you choose, without scene or technique buttons.
+
 **Flow** starts at the tower in the Unity simulator. Press **G** for the grass corner, then switch between **Detail** and **Flow** to compare without moving. Press **R** for the tower. Both use the same local `Church-Refit.rigs` archive. The courtyard fallback uses Steady.
 
 ## What changed

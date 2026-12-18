@@ -1,5 +1,7 @@
 # Church Detail on PC
 
+> This is a report of an earlier test. The simulator now opens one `.rigs` file that you choose, without scene or technique buttons.
+
 Choose **RIGS → Play Quest 2 simulator** in Unity. Select **Detail**, press **G** to look down at the grass corner, then switch to **Steady**. The camera stays in place. Allow a few seconds for each cold load. Press **R** to return to the tower. The corner is an approximation of the reported view.
 
 ## Why a sharp patch could appear with zero pending requests

@@ -151,9 +151,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::RigsV6.QuestPreview
   selection: {fileID: 7200000, guid: 0341b48d594a281408050c9879562cc7, type: 3}
   splats: {fileID: 4800000, guid: b75a3dc082c90884194bceb67603131d, type: 3}
-  scene: 0
   bothEyes: 0
-  movement: 2.4
+  movement: 1
   fieldOfView: 70
 --- !u!20 &1614125984
 Camera:

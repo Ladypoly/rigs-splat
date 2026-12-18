@@ -16,15 +16,16 @@ Use Unity **6000.3.21f1** with a compute-capable GPU. The tested configuration u
    ```
 
 2. Open **RigsUnity** in Unity Hub. Let the initial import finish.
-3. Choose **RIGS → Play Quest 2 simulator**. The first scene is Church ruin. If its archive is absent, the generated courtyard stands in for Church.
-4. Choose **Church ruin**, **Haus**, **Lioness**, **Tree creature** or **MMA**. The scans use Flow automatically. The two animations use their own playback formats. Press **G** in Church to inspect the grass corner. The [Silk comparison](../quest/QUEST-SILK.md) runs separately as a PC benchmark.
+3. Choose **RIGS → Play Quest 2 simulator**.
+4. Press **Open .rigs file...** and pick `outputs/Demo/Courtyard.rigs` or any other `.rigs` file. Spatial scans, small static scans and animations all work. The simulator reopens your last file the next time and loads nothing else by itself. The [Silk comparison](../quest/QUEST-SILK.md) runs separately as a PC benchmark.
 
 | Control | Action |
 | --- | --- |
 | Mouse drag / wheel | Look around / adjust field of view |
 | W A S D / Q E | Move horizontally / lower or raise the camera |
-| Left Shift / R | Move faster / return to the start |
-| G | Jump to the grass corner in the Church scan |
+| Left Shift | Move faster |
+| O | Open a .rigs file |
+| R / I | View the scan from outside / from its center |
 | F | Cycle the detail priority: Balanced, Range, FOV |
 | Space | Pause or resume an animation |
 | Tab / H | Toggle stereo view / hide the controls |
@@ -43,7 +44,7 @@ Open **RIGS** (`com.sidequest.rigs`). Choose **Scene**, **Source**, **Scale**, *
 | Tree creature | Perch-v6.rigs | V6/Perch-v6.rigs |
 | MMA | mma.rigs | MMA/mma.rigs |
 
-Sharper copies of Church, Haus and Lioness are in `outputs/Sharp` under the same names. The PC simulator uses them when they exist. They need a Quest build made after 18 December. [Results, sublevel costs and licence note](../quest/QUEST-REFINE.md).
+Sharper copies of Church, Haus and Lioness are in `outputs/Sharp` under the same names. Open them in the simulator like any other file. They need a Quest build made after 18 December. [Results, sublevel costs and licence note](../quest/QUEST-REFINE.md).
 
 For a local library, launch RIGS once and copy the converted files into **Internal shared storage → Android → media → com.sidequest.rigs → RIGS** over USB. Reopen the menu to rescan this folder. The five names above have predefined camera placements. Additional RGS6 archives appear by filename after the five built-in choices. Keep an independent backup of files on your PC. The previous RIGS Haus package has separate data.
 
@@ -73,7 +74,7 @@ python tools/gs_import/fixtures.py
 
 The converter produces a **static-gs-1** file with fitted detail tiers. The fixture suite exercises Gaussian PLY, compressed PLY, SPLAT, SPZ v3/v4, SOG and spherical harmonics through degree 3. Export Postshot projects to Gaussian PLY or SPZ first.
 
-The simulator's Church scene requires a **spatial** archive. The courtyard generator creates one directly. The full-scan recipes in [gs_import](../../tools/gs_import) use scene-specific preprocessing and camera coordinates. Renaming a static conversion will not make it spatial.
+The simulator opens both kinds. The courtyard generator creates a **spatial** archive directly. The full-scan recipes in [gs_import](../../tools/gs_import) use scene-specific preprocessing and camera coordinates. Renaming a static conversion will not make it spatial.
 
 ## Inside the project
 
@@ -104,6 +105,6 @@ python tests/rigs_codec.py --synthetic-only
 
 ## Source and data boundaries
 
-The repository includes the Unity player, Touch controller input, source tools and procedural fixtures. Scans, animation footage, private hand gestures, external SDKs, device launchers, generated archives and builds stay local. The Haus, Church, tree creature and MMA presets require their respective local files. The optional MMA conversion script expects a separately supplied `mintfmt` package.
+The repository includes the Unity player, Touch controller input, source tools and procedural fixtures. Scans, animation footage, private hand gestures, external SDKs, device launchers, generated archives and builds stay local. The Haus, Church, tree creature and MMA presets of the Quest menu require their respective local files. The optional MMA conversion script expects a separately supplied `mintfmt` package.
 
 The research notes describe earlier experiments. Their local output links, historical dashboards and external comparison tools require the original workspace. The Python requirements cover common processing tools. Blender, training frameworks and specialized capture dependencies are separate.
