@@ -7,7 +7,7 @@ import fourdgs as gs
 from fourdgs.indexed_reader import open_indexed,read_chunk,read_objects
 from fourdgs.readable import FileReadable
 from fourdgs.stream_reader import _assemble
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'research'))
 from tracking import xyzw,posed_rows
 from types import SimpleNamespace
 

@@ -1,7 +1,7 @@
 """Audit the delivered archive independently of its page builder."""
 from pathlib import Path
 import numpy as np, struct, json, zlib, sys, hashlib
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'gs_import'))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools/gs_import'))
 from convert import read, pack
 
 def verify(src,path):

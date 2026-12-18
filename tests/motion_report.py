@@ -1,7 +1,7 @@
 from pathlib import Path
 import sys,json
 root=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(root))
+sys.path.insert(0,str(root/'research'))
 from progress import report
 views=json.loads((root/'progress-data.js').read_text('utf8')[14:-2])['views']
 key='Motion/index.html?v6'

@@ -2,7 +2,7 @@
 import json,shutil,sys,time
 from pathlib import Path
 import cv2
-root=Path(__file__).resolve().parents[1];sys.path.insert(0,str(root))
+root=Path(__file__).resolve().parents[1];sys.path.insert(0,str(root/'research'))
 from progress import report
 out=root/'outputs/Refine';page=out/'page';page.mkdir(exist_ok=True);shots=out/'unity'
 results=json.loads((out/'results.json').read_text());views={}

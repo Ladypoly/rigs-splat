@@ -12,10 +12,10 @@ with ZipFile(target,'w',compression=ZIP_DEFLATED,compresslevel=2) as z:
             if any(part.startswith(('XR 1','XR 2','XR 3')) for part in p.parts): continue
             if p.suffix in ['.keystore','.jks']:continue
             add(p)
-    for p in ['QUEST-SURFACE.md','Quest-Surface.ps1','tests/package_surface.py','tests/quest_surface.py','tests/verify_surface.py','spatial_server.py','outputs/Residency/church-license.txt']:
+    for p in ['docs/quest/QUEST-SURFACE.md','Quest-Surface.ps1','tests/package_surface.py','tests/quest_surface.py','tests/verify_surface.py','tools/spatial_server.py','outputs/Residency/church-license.txt']:
         add(p)
     for name in ['convert','haus_reference','church_spatial','residency_reference','surface','surface_far','surface_bake']:
-        add(Path('gs_import')/(name+'.py'))
+        add(Path('tools/gs_import')/(name+'.py'))
     for p in (out/'Residency').glob('*-ref*.png'):add(p)
     for p in (out/'Surface').iterdir():
         if p.suffix in ['.js','.html','.json','.png','.csv','.log']:add(p)

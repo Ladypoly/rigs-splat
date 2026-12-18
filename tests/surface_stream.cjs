@@ -7,7 +7,7 @@ const out=v5?'outputs/V5/':detail?'outputs/Detail/':temporal?'outputs/Temporal/'
 const file=out+(v5?'fit-36.rigs':detail?'protected-32.rigs':temporal?'Perch-v4.rigs':'Perch-200k.rigs');
 (async()=>{
  const browser=await puppeteer.launch({headless:true,args:['--enable-unsafe-swiftshader']});
- const proc=spawn('python',['viewer.py',file,'--port','8837'],{windowsHide:true,stdio:['ignore','pipe','inherit']});
+ const proc=spawn('python',['research/viewer.py',file,'--port','8837'],{windowsHide:true,stdio:['ignore','pipe','inherit']});
  try{
   await once(proc.stdout,'data');
   const page=await browser.newPage(),errors=[],ranges=[];

@@ -8,7 +8,7 @@ const out='outputs/Progressive/';
 async function test(browser,name,port){
   const file=out+name+'.rigs',buf=fs.readFileSync(file),start=12+buf.readUInt32LE(4);
   const clip=JSON.parse(buf.subarray(12,start));
-  const proc=spawn('python',['viewer.py',file,'--port',String(port)],{windowsHide:true,stdio:['ignore','pipe','inherit']});
+  const proc=spawn('python',['research/viewer.py',file,'--port',String(port)],{windowsHide:true,stdio:['ignore','pipe','inherit']});
   try{
     await once(proc.stdout,'data');
     const page=await browser.newPage(),errors=[],ranges=[];

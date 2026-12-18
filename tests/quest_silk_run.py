@@ -1,7 +1,7 @@
 """Launch explicit off-head routes on one verified Quest 2. Run only with the headset resting."""
 import argparse, csv, re, subprocess as sp, sys, time
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'research'))
 from progress import report
 
 out=Path('outputs/QuestSilk')

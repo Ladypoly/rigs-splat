@@ -1,5 +1,5 @@
 """Pick held-out close cameras on Haus and render the full scan from them."""
-import sys;sys.path.insert(0,'gs_import')
+import sys;sys.path.insert(0,'tools/gs_import')
 from refine_scans import *
 a=Archive('outputs/Spatial/Haus-Spatial.rigs');rows=a.level(a.levels-1);q=unpack(rows,a.rest)
 solid=q['xyz'][q['alpha'][:,0]>.5];rng=np.random.default_rng(99);out=[]

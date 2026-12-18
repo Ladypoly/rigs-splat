@@ -2,7 +2,7 @@
 from pathlib import Path
 import numpy as np,sys,cv2
 from scipy.spatial.transform import Rotation
-sys.path.insert(0,'gs_import')
+sys.path.insert(0,'tools/gs_import')
 from haus_reference import draw
 out=Path('outputs/Overdraw')
 a=np.load(out/'church.npy',mmap_mode='r')

@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib,json,shutil,sys
 root=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(root))
+sys.path.insert(0,str(root/'research'))
 from progress import report
 out=root/'outputs/Priority'
 data=json.loads((out/'results.json').read_text())

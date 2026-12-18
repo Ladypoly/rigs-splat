@@ -16,9 +16,9 @@ RIGS turns a splat file into a `.rigs` archive. The player streams that archive 
 | Part | What it is for | Guide |
 | --- | --- | --- |
 | Browser converter | Convert one file without installing anything | [web/convert](web/convert/README.md) |
-| RIGS Converter | Convert many files inside the Unity Editor | [RigsConverter](RigsConverter/README.md) |
-| RIGS Player | Show `.rigs` files in your own Unity project | [RigsPlayer](RigsPlayer/README.md) |
-| RigsUnity | Test project with a PC simulator and the Quest test app | [docs/testing.md](docs/testing.md) |
+| RIGS Converter | Convert many files inside the Unity Editor | [RigsConverter](packages/RigsConverter/README.md) |
+| RIGS Player | Show `.rigs` files in your own Unity project | [RigsPlayer](packages/RigsPlayer/README.md) |
+| RigsUnity | Test project with a PC simulator and the Quest test app | [docs/testing.md](docs/guides/testing.md) |
 
 The Unity parts need **Unity 6000.3**. The player also needs **URP 17.3**.
 
@@ -34,7 +34,7 @@ Your file stays on your computer. Nothing is uploaded.
 
 ## Convert in Unity
 
-1. Install the converter. In **Window → Package Manager → +**, choose **Install package from disk** and pick `RigsConverter/package.json` from a copy of this repository.
+1. Install the converter. In **Window → Package Manager → +**, choose **Install package from disk** and pick `packages/RigsConverter/package.json` from a copy of this repository.
 2. Choose **RIGS → Convert...**.
 3. Drop files or folders on the window. Add more at any time, they wait in the queue.
 4. Find the results in `Assets/RIGS/Output`.
@@ -46,14 +46,14 @@ With the RIGS Player installed too, **Preview** shows a finished still scan. Dra
 <img src="docs/images/converter-preview.jpg" width="360" alt="Preview of the lioness scan in the converter window">
 
 - PLY and SPLAT need nothing else. SPZ, SOG, KSPLAT and compressed PLY need Node.js 20 or newer on your PC. The packed `.tgz` version of the plugin contains it.
-- The window also lists MINT files and a **Sharpen** option. Both depend on separate tools that are not included here, and the Sharpen tool is for non-commercial research only. [Details](RigsConverter/README.md#use).
+- The window also lists MINT files and a **Sharpen** option. Both depend on separate tools that are not included here, and the Sharpen tool is for non-commercial research only. [Details](packages/RigsConverter/README.md#use).
 - Archives can be several gigabytes. Keep `Assets/RIGS` out of Git.
 
 ## Play it in Unity
 
 1. Install the player. In **Window → Package Manager → +**, choose one:
-   - **Install package from disk** and pick `RigsPlayer/package.json`.
-   - **Install package from tarball**. Make the file first with `python RigsPlayer/Build~/pack.py`, then pick it in `outputs/Player`.
+   - **Install package from disk** and pick `packages/RigsPlayer/package.json`.
+   - **Install package from tarball**. Make the file first with `python packages/RigsPlayer/Build~/pack.py`, then pick it in `outputs/Player`.
 2. Choose **RIGS → Create viewer**. This also sets up your URP renderer.
 3. In the inspector, press **Choose .rigs file...**.
 4. Press Play.
@@ -87,7 +87,7 @@ This needs the renderer step too: run **RIGS → Add to URP renderer** once.
 | Choose where detail goes | `DetailPriority`: `Balanced`, `Range` or `Fov` |
 | Set the splat limit yourself | `Quality = RigsQuality.Fixed`, then `VisibleBudget` |
 
-[All methods, settings and web server requirements](RigsPlayer/README.md#use-it-from-code)
+[All methods, settings and web server requirements](packages/RigsPlayer/README.md#use-it-from-code)
 
 ## Try it without a scan
 
@@ -97,7 +97,7 @@ The test project can show a small generated courtyard, so you need no files of y
 
    ```sh
    python -m pip install numpy
-   python gs_import/demo_scene.py
+   python tools/gs_import/demo_scene.py
    ```
 
 2. Open the **RigsUnity** folder in Unity Hub with Unity 6000.3.21f1.
@@ -105,7 +105,7 @@ The test project can show a small generated courtyard, so you need no files of y
 
 ![The PC simulator with the generated courtyard and with the lioness scan, both as a stereo pair](docs/images/simulator.jpg)
 
-Drag to look around, use **W A S D** to move and **Tab** for both eyes. The five scene buttons expect scan files that are not in this repository. Without its file, **Church ruin** shows the courtyard. [All controls](docs/testing.md#run-a-scene-on-pc).
+Drag to look around, use **W A S D** to move and **Tab** for both eyes. The five scene buttons expect scan files that are not in this repository. Without its file, **Church ruin** shows the courtyard. [All controls](docs/guides/testing.md#run-a-scene-on-pc).
 
 ## Quest test app
 
@@ -113,7 +113,7 @@ RigsUnity also builds a test app for **Quest 2**. Its menu changes the scene, so
 
 <img src="docs/images/quest-menu.png" width="460" alt="The Quest menu, drawn on a PC">
 
-[Copy your own files to the headset and choose a quality](docs/testing.md#quest-scene-menu)
+[Copy your own files to the headset and choose a quality](docs/guides/testing.md#quest-scene-menu)
 
 ## What works today
 
@@ -124,12 +124,24 @@ RigsUnity also builds a test app for **Quest 2**. Its menu changes the scene, so
 | Quest 3, other headsets, macOS, Linux | Not tested |
 | Built-in pipeline, HDRP, WebGL | Not supported |
 
+## Repository layout
+
+| Folder | What is in it |
+| --- | --- |
+| [packages](packages) | The two Unity packages: RigsPlayer and RigsConverter |
+| [RigsUnity](RigsUnity) | Unity test project and Quest test app |
+| [web](web) | Browser converter and web viewers |
+| [tools](tools) | Python converters and local scan servers |
+| [research](research) | Older Python experiments: capture, animation and video |
+| [docs](docs/README.md) | Guides, file format and test reports |
+| [tests](tests) | Checks and report scripts |
+
 ## Licences
 
-- The **RIGS Player** is [MIT](RigsPlayer/LICENSE.md). The rest of the repository has no licence file yet.
-- Software bundled with the converters keeps its own licence. See the [converter](RigsConverter/README.md#rebuild-the-plugin-file) and [browser](web/convert/vendor/LICENSES.txt) notes.
+- The **RIGS Player** is [MIT](packages/RigsPlayer/LICENSE.md). The rest of the repository has no licence file yet.
+- Software bundled with the converters keeps its own licence. See the [converter](packages/RigsConverter/README.md#rebuild-the-plugin-file) and [browser](web/convert/vendor/LICENSES.txt) notes.
 - Scans, footage and converted archives are not included.
 
 ## More
 
-[Test project and Python tools](docs/testing.md) · [Converter measurements](UNITY-CONVERT.md) · [Unity integration](UNITY6.md) · [Animated format](RIGS6.md) · [Quest 2 measurements](QUEST-SILK-DEVICE.md)
+[Test project and Python tools](docs/guides/testing.md) · [Converter measurements](docs/guides/UNITY-CONVERT.md) · [Unity integration](docs/guides/UNITY6.md) · [Animated format](docs/formats/RIGS6.md) · [Quest 2 measurements](docs/quest/QUEST-SILK-DEVICE.md)

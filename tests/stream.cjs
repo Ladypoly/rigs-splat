@@ -3,7 +3,7 @@ const puppeteer=require('puppeteer'),assert=require('node:assert/strict');
 const {spawn}=require('node:child_process'), {once}=require('node:events');
 const {pathToFileURL}=require('node:url');
 async function playback(browser,folder,port) {
-  const proc=spawn('python',['viewer.py','outputs/'+folder,'--port',String(port)],{windowsHide:true,stdio:['ignore','pipe','ignore']});
+  const proc=spawn('python',['research/viewer.py','outputs/'+folder,'--port',String(port)],{windowsHide:true,stdio:['ignore','pipe','ignore']});
   try {
     await once(proc.stdout,'data');
     const page=await browser.newPage(),errors=[],ranges=[];

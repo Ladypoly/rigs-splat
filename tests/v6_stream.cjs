@@ -49,7 +49,7 @@ function mock(){
 }
 (async()=>{
   const browser=await puppeteer.launch({headless:true,args:['--enable-unsafe-swiftshader']});
-  const proc=spawn('python',['viewer.py',file,'--port','8838'],{windowsHide:true,stdio:['ignore','pipe','ignore']});
+  const proc=spawn('python',['research/viewer.py',file,'--port','8838'],{windowsHide:true,stdio:['ignore','pipe','ignore']});
   try{
     await once(proc.stdout,'data');
     for(const local of [false,true]){

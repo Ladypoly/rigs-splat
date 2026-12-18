@@ -88,7 +88,7 @@ namespace RigsV6
             if(church&&!File.Exists(path)){
                 path=Path.GetFullPath(Path.Combine(Application.dataPath,"../../outputs/Demo/Courtyard.rigs"));
                 demo=true;
-                if(!File.Exists(path)){error="Run python gs_import/demo_scene.py in the repository to create a sample courtyard.";return;}
+                if(!File.Exists(path)){error="Run python tools/gs_import/demo_scene.py in the repository to create a sample courtyard.";return;}
             }
             if(!File.Exists(path)){error="Missing "+path;return;}
             stream=new RigsStream("",Application.temporaryCachePath,!animated,0,path);

@@ -1,6 +1,6 @@
 # Browser RIGS converter
 
-`index.html` turns a Gaussian splat file into a `.rigs` archive inside the browser. Nothing is uploaded. It is a port of the Unity converter (`RigsConverter/Editor/Core`), so both write the same archives.
+`index.html` turns a Gaussian splat file into a `.rigs` archive inside the browser. Nothing is uploaded. It is a port of the Unity converter (`packages/RigsConverter/Editor/Core`), so both write the same archives.
 
 ## Use it
 

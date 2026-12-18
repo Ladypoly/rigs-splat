@@ -13,11 +13,11 @@ with ZipFile(target,'w',compression=ZIP_DEFLATED,compresslevel=2) as z:
             if any(part.startswith(('XR 1','XR 2','XR 3')) for part in p.parts): continue
             if p.suffix in ['.keystore','.jks']:continue
             add(p)
-    for p in ['QUEST-RESIDENCY.md','Residency-PC.ps1','tests/package_residency.py','tests/residency.py',
+    for p in ['docs/quest/QUEST-RESIDENCY.md','Residency-PC.ps1','tests/package_residency.py','tests/residency.py',
               'outputs/Motion/metrics.json','outputs/Motion/simulation/work.json']:
         add(p)
     for name in ['convert','spatial','haus_reference','church_spatial','residency_reference']:
-        add(Path('gs_import')/(name+'.py'))
+        add(Path('tools/gs_import')/(name+'.py'))
     for p in (out/'Residency').rglob('*'):
         if p.suffix in ['.png','.csv','.html','.js','.json','.txt'] and not p.name.endswith('-pass.json'):add(p)
 with ZipFile(target) as z:

@@ -55,7 +55,7 @@ Quest-*.ps1
 Residency-PC.ps1
 tests/format_player.ps1
 tests/tower.py
-gs_import/residency_reference.py
+tools/gs_import/residency_reference.py
 HAUS-SPATIAL.md
 UNITY-STREAM.md
 web/*bundle.js
