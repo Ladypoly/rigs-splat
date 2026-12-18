@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.9
+
+- Streams: a range whose data stops arriving is given up after 15 seconds without progress and tried again, like a failed request. Mono's HttpClient never times out a body that stops, so the clip used to wait for good, and closing it left its reader thread behind. The host name is now looked up on its own before the first request and after a failure, so a lookup that hangs ends at the same deadline.
+- Local files are opened with delete sharing, so the app that owns a file can delete it while it plays. Windows refused that until the player closed the file.
+
 ## 0.1.8
 
 - Spatial scans: detail arrives sooner while you move. A frame now takes up to 96 small chunks (4,096 splats) instead of at most 10, and unpacking a chunk takes about half the time.

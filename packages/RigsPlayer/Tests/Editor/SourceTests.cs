@@ -1,0 +1,100 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Threading;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace RigsV6.Tests
+{
+    public sealed class SourceTests
+    {
+        // Serves exact ranges from memory. A request for which stall returns true gets its headers and half its
+        // body, then nothing more until the server is disposed: a host whose connection stops mid-answer.
+        sealed class StallServer : IDisposable
+        {
+            readonly HttpListener listener;
+            readonly byte[] file;
+            readonly Func<int,bool> stall;
+            readonly ManualResetEvent release=new ManualResetEvent(false);
+            int count;
+            internal readonly string Url;
+            internal int Requests=>Volatile.Read(ref count);
+            internal StallServer(byte[] data,Func<int,bool> stalls){
+                file=data;stall=stalls;
+                var random=new System.Random();
+                for(int i=0;;i++){
+                    Url=$"http://127.0.0.1:{random.Next(20000,50000)}/";
+                    listener=new HttpListener();listener.Prefixes.Add(Url);
+                    try{listener.Start();break;}catch(Exception) when(i<20){}
+                }
+                new Thread(Run){IsBackground=true}.Start();
+            }
+            void Run(){
+                while(true){
+                    HttpListenerContext c;
+                    try{c=listener.GetContext();}catch(Exception){return;} // closed
+                    bool hold=stall(Interlocked.Increment(ref count));
+                    new Thread(()=>Answer(c,hold)){IsBackground=true}.Start();
+                }
+            }
+            void Answer(HttpListenerContext c,bool hold){
+                try{
+                    var part=c.Request.Headers["Range"].Substring(6).Split('-');
+                    int from=int.Parse(part[0]),to=int.Parse(part[1]),length=to-from+1;
+                    c.Response.StatusCode=206;
+                    c.Response.AddHeader("Content-Range",$"bytes {from}-{to}/{file.Length}");
+                    c.Response.ContentLength64=length;
+                    var body=c.Response.OutputStream;
+                    if(hold){body.Write(file,from,length/2);body.Flush();release.WaitOne();}
+                    else body.Write(file,from,length);
+                    c.Response.Close();
+                }catch(Exception){} // the client gave up, or the server closed
+            }
+            public void Dispose(){release.Set();listener.Close();}
+        }
+        static byte[] Data(int size){var data=new byte[size];new System.Random(5).NextBytes(data);return data;}
+
+        [Test] public void AStalledRangeIsTriedAgain(){
+            var file=Data(1<<16);
+            int saved=RangeSource.StallMs;
+            RangeSource.StallMs=300;
+            try{
+                using var server=new StallServer(file,n=>n==1);
+                using var source=new RangeSource(server.Url,Application.temporaryCachePath,default);
+                var clock=Stopwatch.StartNew();
+                CollectionAssert.AreEqual(file,source.Read(0,file.Length));
+                Assert.AreEqual(2,source.Requests);
+                Assert.Less(clock.ElapsedMilliseconds,5000);
+            }finally{RangeSource.StallMs=saved;}
+        }
+        [Test] public void StoppingEndsAStalledRead(){
+            var file=Data(1<<16);
+            using var server=new StallServer(file,n=>true);
+            using var stop=new CancellationTokenSource();
+            using var source=new RangeSource(server.Url,Application.temporaryCachePath,stop.Token);
+            Exception ended=null;
+            var reader=new Thread(()=>{try{source.Read(0,file.Length);}catch(Exception e){ended=e;}}){IsBackground=true};
+            reader.Start();
+            var clock=Stopwatch.StartNew();
+            while(server.Requests==0&&clock.ElapsedMilliseconds<5000)Thread.Sleep(1);
+            Assert.AreEqual(1,server.Requests);
+            Thread.Sleep(200);
+            stop.Cancel();
+            Assert.IsTrue(reader.Join(2000),"The read still waits after the clip stopped");
+            Assert.IsInstanceOf<OperationCanceledException>(ended);
+        }
+        [Test] public void ALocalFileCanBeDeletedWhileItPlays(){
+            var file=Data(4096);
+            string path=Path.Combine(Application.temporaryCachePath,"rigs-delete-"+Guid.NewGuid().ToString("N")+".rigs");
+            File.WriteAllBytes(path,file);
+            try{
+                using var source=new RangeSource("",Application.temporaryCachePath,default,path);
+                File.Delete(path);
+                Assert.IsFalse(File.Exists(path));
+                CollectionAssert.AreEqual(file,source.Read(0,file.Length));
+            }finally{if(File.Exists(path))File.Delete(path);}
+        }
+    }
+}

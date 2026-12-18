@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Collections.Generic;
 
 namespace RigsV6
@@ -12,6 +13,11 @@ namespace RigsV6
     // ranges for looping playback, never an in-memory copy of the complete clip.
     internal sealed class RangeSource : IDisposable
     {
+        // Mono's HttpClient never times out a body that stops arriving (the token doesn't reach the read), and
+        // while it looks a host name up it holds a lock that other requests to that host wait on. So the worker
+        // keeps its own deadline: a step with no progress for this long ends the request, and the range is retried.
+        internal static int StallMs=15000;
+        bool resolved;
         readonly Uri uri;
         readonly string fileName;
         readonly Stream cache;
@@ -40,7 +46,9 @@ namespace RigsV6
             profile=simulation;
             token=cancel;
             if(localPath!=null){
-                cache=new FileStream(localPath,FileMode.Open,FileAccess.Read,FileShare.Read,8192,FileOptions.RandomAccess);
+                // Delete sharing lets the owner of the file delete it while it plays. Windows refuses that
+                // otherwise; the open file stays readable until it is closed.
+                cache=new FileStream(localPath,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete,8192,FileOptions.RandomAccess);
                 if(cache.Length<12){
                     cache.Dispose();throw new InvalidDataException("Invalid local RGS6 length");
                 }
@@ -73,7 +81,9 @@ namespace RigsV6
             for(int attempt=0;;attempt++){
                 try{Fetch(offset,data,size);break;}
                 catch(Exception e) when(attempt<7 && !token.IsCancellationRequested &&
-                        (e is HttpRequestException || e is System.Net.Sockets.SocketException || e is IOException || e is OperationCanceledException)){
+                        (e is HttpRequestException || e is System.Net.Sockets.SocketException || e is IOException ||
+                        e is OperationCanceledException || e is TimeoutException)){
+                    resolved=false;
                     token.WaitHandle.WaitOne(Math.Min(2500,100<<attempt));
                 }
             }
@@ -84,13 +94,17 @@ namespace RigsV6
         {
             long began=System.Diagnostics.Stopwatch.GetTimestamp();
             long end=checked(start+count-1);
-            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(token);
-            timeout.CancelAfter(TimeSpan.FromSeconds(15));
+            using var request=CancellationTokenSource.CreateLinkedTokenSource(token);
+            if(!resolved){
+                // By itself first, so a lookup that hangs ends at the deadline and not inside the request.
+                Within(Dns.GetHostAddressesAsync(uri.DnsSafeHost),request);
+                resolved=true;
+            }
             using var req=new HttpRequestMessage(HttpMethod.Get,uri);
             req.Headers.Range=new RangeHeaderValue(start,end);
             if(etag!=null)req.Headers.IfMatch.Add(etag);
             Requests++;
-            using var res=client.SendAsync(req,HttpCompletionOption.ResponseHeadersRead,timeout.Token).GetAwaiter().GetResult();
+            using var res=Within(client.SendAsync(req,HttpCompletionOption.ResponseHeadersRead,request.Token),request);
             var range=res.Content.Headers.ContentRange;
             if(res.StatusCode!=HttpStatusCode.PartialContent || range==null || range.Unit!="bytes" ||
                 range.From!=start || range.To!=end || !range.Length.HasValue || range.Length<=end ||
@@ -99,9 +113,9 @@ namespace RigsV6
                 throw new InvalidDataException("Server must supply exact HTTP 206 ranges for one immutable RGS6 clip");
             Size=range.Length.Value;
             if(start==0 && res.Headers.ETag!=null && !res.Headers.ETag.IsWeak)etag=res.Headers.ETag;
-            using var stream=res.Content.ReadAsStreamAsync().GetAwaiter().GetResult();
+            using var stream=Within(res.Content.ReadAsStreamAsync(),request,res);
             for(int at=0;at<count;){
-                int n=stream.ReadAsync(buf,at,count-at,timeout.Token).GetAwaiter().GetResult();
+                int n=Within(stream.ReadAsync(buf,at,count-at,request.Token),request,res);
                 if(n==0)throw new EndOfStreamException("Short HTTP range");
                 at+=n;
             }
@@ -119,6 +133,19 @@ namespace RigsV6
                 }
             }
             Bytes+=count;
+        }
+        // One step of a request. With no result within StallMs, or when the clip stops, the request is cancelled
+        // and the response closed, which ends a read that would otherwise wait for good; the step ends on its own.
+        T Within<T>(Task<T> step,CancellationTokenSource request,HttpResponseMessage response=null)
+        {
+            try{if(step.Wait(StallMs,token))return step.GetAwaiter().GetResult();}
+            catch(AggregateException){return step.GetAwaiter().GetResult();}
+            catch(OperationCanceledException) when(token.IsCancellationRequested){}
+            try{request.Cancel();}catch(AggregateException){}
+            try{response?.Dispose();}catch(Exception){}
+            _=step.ContinueWith(t=>t.Exception,TaskContinuationOptions.OnlyOnFaulted);
+            token.ThrowIfCancellationRequested();
+            throw new TimeoutException($"No data from {uri.Host} for {StallMs/1000} s");
         }
         public void Dispose(){client?.Dispose();cache.Dispose();}
     }
