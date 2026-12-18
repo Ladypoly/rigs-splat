@@ -36,21 +36,20 @@ namespace RigsV6
         static readonly string[] MovieQuality={"Auto","100k splats","150k splats"};
         // Where the detailed splats go. The total stays the same.
         internal static readonly string[] Priorities={"Balanced","Range   far","FOV   wide"};
-        static readonly string[] PriorityHints={"Balanced: close surfaces and view center first.","Range: detail reaches further, close is softer.","FOV: detail fills the edges, center is softer."};
+        static readonly string[] PriorityHints={"Balanced: close surfaces and view centre first.","Range: detail reaches further, close is softer.","FOV: detail fills the edges, centre is softer."};
         int priority;
         static readonly float[] Scales={.1f,.25f,.5f,.75f,1f,1.25f,1.5f,2f,3f,5f,10f};
-        static readonly Color Ink=new Color32(9,27,34,255),Mint=new Color32(115,235,194,255),
-            White=new Color32(238,250,251,255),Muted=new Color32(166,201,211,255);
         PerchViewer viewer;
         RigsPlayer p;
-        Font font;
+        Font font,label;
+        Texture2D logo;
         GameObject root;
         Mesh mesh;
         Material mat;
         HausPointer pointer;
         int hover=-1;
         readonly List<Vector3> verts=new List<Vector3>(1024);
-        readonly List<Vector2> uv=new List<Vector2>(1024);
+        readonly List<Vector4> uv=new List<Vector4>(1024),box=new List<Vector4>(1024);
         readonly List<Color32> colors=new List<Color32>(1024);
         readonly List<int> indices=new List<int>(1536);
         static readonly string[] Fields={"Scene","Source","Scale","Quality","Detail"};
@@ -66,37 +65,82 @@ namespace RigsV6
             if(HausCompare.Mode()=="menucheck")StartCoroutine(Check());
         }
         void Build(){
-            font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            font=AltTheme.Text();label=AltTheme.Label();logo=AltTheme.Logo();
             root=new GameObject("RIGS settings",typeof(MeshFilter),typeof(MeshRenderer));
             root.SetActive(false);
             root.transform.localScale=Vector3.one*.00125f;
             mesh=new Mesh{name="RIGS panel"};mesh.MarkDynamic();
             root.GetComponent<MeshFilter>().sharedMesh=mesh;
             mat=new Material(Resources.Load<Shader>("HausPanel"));
+            if(logo)mat.SetTexture("_LogoTex",logo);
             var renderer=root.GetComponent<MeshRenderer>();
             renderer.sharedMaterial=mat;renderer.sortingOrder=250;
             renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows=false;
             pointer=new HausPointer(viewer,root.transform,mat);
         }
-        void Quad(float x,float y,float right,float top,Color32 ink,CharacterInfo glyph=default){
+        // Corners in order: bottom left, top left, top right, bottom right.
+        void Quad(Vector2 a,Vector2 b,Vector2 c,Vector2 d,Color32 ink){
             int n=verts.Count;
-            verts.Add(new Vector3(x,y));verts.Add(new Vector3(x,top));
-            verts.Add(new Vector3(right,top));verts.Add(new Vector3(right,y));
-            if(glyph.advance==0)for(int i=0;i<4;i++)uv.Add(Vector2.left);
-            else{uv.Add(glyph.uvBottomLeft);uv.Add(glyph.uvTopLeft);uv.Add(glyph.uvTopRight);uv.Add(glyph.uvBottomRight);}
+            verts.Add(a);verts.Add(b);verts.Add(c);verts.Add(d);
             for(int i=0;i<4;i++)colors.Add(ink);
             indices.Add(n);indices.Add(n+1);indices.Add(n+2);indices.Add(n);indices.Add(n+2);indices.Add(n+3);
         }
-        void Write(string text,float x,float y,float size,Color32 color,bool alignRight=false){
-            float scale=size/48f;
-            if(alignRight)foreach(char c in text)if(font.GetCharacterInfo(c,out var g,48))x-=g.advance*scale;
-            y-=size*.34f;
-            foreach(char c in text){
-                if(!font.GetCharacterInfo(c,out var glyph,48))continue;
-                if(c!=' ')Quad(x+scale*glyph.minX,y+scale*glyph.minY,x+scale*glyph.maxX,y+scale*glyph.maxY,color,glyph);
-                x+=scale*glyph.advance;
+        void Quad(float x,float y,float right,float top,Color32 ink)=>
+            Quad(new Vector2(x,y),new Vector2(x,top),new Vector2(right,top),new Vector2(right,y),ink);
+        void Picture(float x,float y,float right,float top){
+            Quad(x,y,right,top,AltTheme.Porcelain);
+            uv.Add(new Vector4(0,0,2));uv.Add(new Vector4(0,1,2));uv.Add(new Vector4(1,1,2));uv.Add(new Vector4(1,0,2));
+            for(int i=0;i<4;i++)box.Add(Vector4.zero);
+        }
+        // Rounded shape around a line from a to b. The shader draws the corners and an optional outline.
+        void Shape(Vector2 a,Vector2 b,float half,float radius,Color32 ink,float outline=0){
+            Vector2 mid=(a+b)*.5f,along=b-a;
+            float length=along.magnitude*.5f;
+            along=length>0?along/(2*length):Vector2.right;
+            var up=new Vector2(-along.y,along.x);
+            float w=length+1.5f,h=half+1.5f; // room for a smooth edge
+            Quad(mid-along*w-up*h,mid-along*w+up*h,mid+along*w+up*h,mid+along*w-up*h,ink);
+            for(int i=0;i<4;i++){
+                uv.Add(new Vector4(radius,outline,3));
+                box.Add(new Vector4(i<2?-w:w,i==0||i==3?-h:h,length,half));
             }
+        }
+        void Card(float x,float y,float right,float top,float radius,Color32 ink,float outline=0)=>
+            Shape(new Vector2(x,(y+top)*.5f),new Vector2(right,(y+top)*.5f),(top-y)*.5f,radius,ink,outline);
+        void Chevron(float x,float y,int direction,Color32 ink){
+            const float size=10,half=2.6f;
+            var tip=new Vector2(x+direction*size*.5f,y);
+            // The line shape ends flush, so extend it by its radius for a round tip.
+            foreach(int side in new[]{-1,1}){
+                var end=new Vector2(x-direction*size*.5f,y+side*size);
+                var cap=(end-tip).normalized*half;
+                Shape(tip-cap,end+cap,half,half,ink);
+            }
+        }
+        // Returns the x position after the last letter. Labels are capitals with a little spacing.
+        float Write(string text,float x,float y,float size,Color32 color,float align=0,bool caps=false){
+            float scale=size/48f,gap=caps?size*.02f:0;
+            var face=caps?label:font;
+            if(caps)text=text.ToUpperInvariant();
+            if(align>0){
+                float width=-gap;
+                foreach(char c in text)if(face.GetCharacterInfo(c,out var g,48))width+=g.advance*scale+gap;
+                x-=width*align;
+            }
+            y-=size*.35f;
+            foreach(char c in text){
+                if(!face.GetCharacterInfo(c,out var glyph,48))continue;
+                if(c!=' '){
+                    Quad(x+scale*glyph.minX,y+scale*glyph.minY,x+scale*glyph.maxX,y+scale*glyph.maxY,color);
+                    float page=caps?1:0;
+                    uv.Add(new Vector4(glyph.uvBottomLeft.x,glyph.uvBottomLeft.y,page));uv.Add(new Vector4(glyph.uvTopLeft.x,glyph.uvTopLeft.y,page));
+                    uv.Add(new Vector4(glyph.uvTopRight.x,glyph.uvTopRight.y,page));uv.Add(new Vector4(glyph.uvBottomRight.x,glyph.uvBottomRight.y,page));
+                    for(int i=0;i<4;i++)box.Add(Vector4.zero);
+                }
+                x+=scale*glyph.advance+gap;
+            }
+            return x;
         }
         void Toggle(bool open){
             p.MenuOpen=open;
@@ -113,39 +157,52 @@ namespace RigsV6
             Debug.Log("Haus menu open");
         }
         void Paint(){
-            font.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 <>.,:!?+-/()_"+(custom==null?"":DisplayName(custom))+(p.UserScene==null?"":DisplayName(p.UserScene)),48);
+            const string letters="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 <>.,:!?+-/()_'";
+            label.RequestCharactersInTexture(letters,48);
+            font.RequestCharactersInTexture(letters+(custom==null?"":DisplayName(custom))+(p.UserScene==null?"":DisplayName(p.UserScene)),48);
             mat.mainTexture=font.material.mainTexture;
-            verts.Clear();indices.Clear();uv.Clear();colors.Clear();
-            Quad(-416,-329,416,329,Ink);Quad(-416,321,416,329,Mint);
-            Write("RIGS   /   Flow",-366,265,43,White);
-            Write("Pinch / trigger",366,265,29,Mint,true);
+            mat.SetTexture("_LabelTex",label.material.mainTexture);
+            verts.Clear();indices.Clear();uv.Clear();box.Clear();colors.Clear();
+            // Charcoal panel with a raised head, squared off where it meets the rows.
+            Card(-416,-329,416,329,28,AltTheme.Panel);
+            Card(-416,216,416,329,28,AltTheme.Head);Card(-416,216,416,260,0,AltTheme.Head);
+            Write("Point, then pinch or trigger",-372,299,23,AltTheme.Grey,0,true);
+            float end=Write("RIGS splats",-374,254,42,AltTheme.Porcelain);
+            Write(".",end,254,42,AltTheme.Teal);
+            if(logo){
+                float wide=252,tall=wide*logo.height/logo.width;
+                Picture(372-wide,272-tall*.5f,372,272+tall*.5f);
+            }
             const float half=HausPointer.RowHalf;
             for(int i=0;i<Fields.Length;i++){
                 float h=HausPointer.RowY(i);
-                Quad(-382,h-half,382,h+half,i==line?Mint:new Color32(23,51,61,255));
-                var color=i==line?Ink:White;
-                Write(Fields[i],-354,h,32,color);
+                bool selected=i==line;
+                Card(-382,h-half,382,h+half,16,selected?AltTheme.TealFill:AltTheme.Head);
+                Write(Fields[i],-358,h,26,selected?AltTheme.Porcelain:AltTheme.Grey,0,true);
                 string value=i==0?(custom==null?Names[sceneIndex]:DisplayName(custom)):i==1?Links[link]:i==3?(choice==16?MovieQuality[fidelity]:choice==3?"Auto":choice==5?"Static":Quality[fidelity]):i==4?(choice>=18?Priorities[priority]:"Spatial scans only"):Scale.ToString("0.##")+"x";
-                Quad(-174,h-half,-86,h+half,hover==i*2?HausPointer.Amber:new Color32(38,78,87,255));
-                Quad(294,h-half,382,h+half,hover==i*2+1?HausPointer.Amber:new Color32(38,78,87,255));
-                Write("<",-142,h,43,hover==i*2?Ink:White);
-                Write(">",326,h,43,hover==i*2+1?Ink:White);
-                Write(value,-55,h,32,color);
+                for(int side=0;side<2;side++){
+                    bool over=hover==i*2+side;
+                    float x=side==0?-130:338;
+                    Card(x-36,h-25,x+36,h+25,25,over?AltTheme.TealBright:selected?AltTheme.Panel:AltTheme.Chip);
+                    Chevron(x,h,side==0?-1:1,over?AltTheme.Deep:AltTheme.Porcelain);
+                }
+                Write(value,104,h,32,AltTheme.Porcelain,.5f);
             }
-            string description=p.Failed?"Load failed. Check source and apply to retry.":link>1?"PC simulation   /   "+Delays[link]:!p.Ready?"Loading splats...":
+            string description=p.Failed?"That didn't load. Check the source and apply again.":link>1?"PC simulation   /   "+Delays[link]:!p.Ready?"Loading splats...":
                 (p.Streaming?"Streaming":"On headset")+"    /    "+(p.UserScene!=null?DisplayName(p.UserScene):Index(p.Test)<0?"Benchmark":Names[Index(p.Test)])+"    /    "+(p.auto!=null?(int)p.auto.Splats:p.gpu?.clip.mint?.Budget??p.visibleBudget)/1000+"k";
             if(fidelity>0&&choice>=18&&!p.Failed)description="62.5k target   /   May fall below 40 fps";
             if(fidelity>0&&choice==16&&!p.Failed)description="More splats and pixels   /   Lower frame rate";
             if(line==4&&choice>=18&&!p.Failed)description=PriorityHints[priority];
-            if(choice<0)description="Unsupported or incomplete RIGS file.";
-            else if(!stream&&!File.Exists(custom??SceneLibrary.FileFor(choice)))description="Missing local file. Select PC direct.";
+            if(choice<0)description="We can't open this file. Try copying it over again.";
+            else if(!stream&&!File.Exists(custom??SceneLibrary.FileFor(choice)))description="This scene isn't on the headset. Try PC direct.";
             else if(message!=null)description=message;
-            Write(description,-364,-184,27,Muted);
-            Quad(-382,-303,-10,-223,hover==HausPointer.Cancel?HausPointer.Amber:new Color32(38,78,87,255));
-            Quad(10,-303,382,-223,hover==HausPointer.Apply?HausPointer.Amber:Mint);
-            Write("Cancel   (B)",-281,-263,33,hover==HausPointer.Cancel?Ink:White);
-            Write("Apply   (A)",118,-263,33,Ink);
-            mesh.Clear();mesh.SetVertices(verts);mesh.SetColors(colors);mesh.SetUVs(0,uv);
+            Write(description,0,-184,26,AltTheme.Grey,.5f);
+            bool leave=hover==HausPointer.Cancel,go=hover==HausPointer.Apply;
+            Card(-382,-303,-10,-223,40,leave?AltTheme.Porcelain:AltTheme.Outline,leave?0:3);
+            Card(10,-303,382,-223,40,go?AltTheme.TealBright:AltTheme.TealFill);
+            Write("Cancel  (B)",-196,-263,27,leave?AltTheme.Deep:AltTheme.Porcelain,.5f,true);
+            Write("Apply  (A)",196,-263,27,go?AltTheme.Deep:AltTheme.Porcelain,.5f,true);
+            mesh.Clear();mesh.SetVertices(verts);mesh.SetColors(colors);mesh.SetUVs(0,uv);mesh.SetUVs(1,box);
             mesh.SetTriangles(indices,0,true);
         }
         void Adjust(int direction){

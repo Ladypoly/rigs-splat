@@ -15,7 +15,6 @@ namespace RigsV6
         readonly bool[] held={true,true};
         readonly bool[] logged=new bool[2];
         int active=1;
-        public static readonly Color32 Amber=new Color32(255,201,101,255);
         public HausPointer(PerchViewer owner,Transform root,Material mat){
             viewer=owner;panel=root;
             var node=new GameObject("Aim ray",typeof(MeshFilter),typeof(MeshRenderer));
@@ -31,7 +30,7 @@ namespace RigsV6
             var tri=new int[6+6*Segments];
             for(int i=0;i<verts.Length;i++){
                 uv[i]=Vector2.left;
-                colors[i]=i<4?new Color32(131,248,222,255):i<Segments+5?new Color32(6,23,29,255):Amber;
+                colors[i]=i<4?AltTheme.TealBright:i<Segments+5?AltTheme.Deep:AltTheme.Porcelain;
             }
             tri[0]=0;tri[1]=1;tri[2]=2;tri[3]=0;tri[4]=2;tri[5]=3;
             for(int k=0;k<2;k++)for(int j=0;j<Segments;j++){
