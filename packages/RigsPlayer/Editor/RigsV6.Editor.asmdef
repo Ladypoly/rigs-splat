@@ -16,7 +16,7 @@
     "autoReferenced": true,
     "defineConstraints": [],
     "versionDefines": [
-        { "name": "com.sidequest.creator-sdk.rigs-converter", "expression": "1.2.0", "define": "RIGS_CONVERTER" }
+        { "name": "com.sidequest.rigs.converter", "expression": "1.2.0", "define": "RIGS_CONVERTER" }
     ],
     "noEngineReferences": false
 }

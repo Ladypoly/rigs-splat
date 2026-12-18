@@ -27,7 +27,7 @@ shutil.copyfile(repo/'tools/gs_import/node_modules/playcanvas/LICENSE',dst/'LICE
 
 node=Path(o.node).read_bytes();assert hashlib.sha256(node).hexdigest()==NODE,'Use node.exe 22.22.0 for Windows x64 from nodejs.org'
 version=json.loads((plugin/'package.json').read_text())['version']
-out=repo/f'outputs/Converter/com.sidequest.creator-sdk.rigs-converter-{version}.tgz';out.parent.mkdir(parents=True,exist_ok=True)
+out=repo/f'outputs/Converter/com.sidequest.rigs.converter-{version}.tgz';out.parent.mkdir(parents=True,exist_ok=True)
 def own(i):
     if 'Build~' in i.name or '__pycache__' in i.name or i.name.endswith('.exe'):return None
     i.uid=i.gid=0;i.uname=i.gname='';return i

@@ -12,7 +12,7 @@ for p in files:
     if p.suffix!='.meta':assert p.with_name(p.name+'.meta').exists(),f'{p} has no .meta file. Open RigsUnity once.'
 version=json.loads((package/'package.json').read_text(encoding='utf8'))['version']
 assert f'## {version}' in (package/'CHANGELOG.md').read_text(encoding='utf8'),'Add this version to CHANGELOG.md'
-out=repo/f'outputs/Player/com.sidequest.creator-sdk.rigs-player-{version}.tgz';out.parent.mkdir(parents=True,exist_ok=True)
+out=repo/f'outputs/Player/com.sidequest.rigs.player-{version}.tgz';out.parent.mkdir(parents=True,exist_ok=True)
 def own(i):i.uid=i.gid=0;i.uname=i.gname='';return i
 with tarfile.open(out,'w:gz') as t:
     for p in files:t.add(p,'package/'+p.relative_to(package).as_posix(),filter=own)

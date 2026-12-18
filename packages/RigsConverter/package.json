@@ -1,6 +1,6 @@
 {
-  "name": "com.sidequest.creator-sdk.rigs-converter",
-  "version": "1.3.1",
+  "name": "com.sidequest.rigs.converter",
+  "version": "1.3.0",
   "displayName": "RIGS Converter",
   "description": "Converts Gaussian splat files to RIGS archives inside the Unity Editor. Adds nothing to builds.",
   "unity": "6000.3",

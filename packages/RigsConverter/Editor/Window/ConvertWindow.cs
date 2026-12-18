@@ -145,7 +145,7 @@ namespace RigsV6.Convert
         // ---- Window -------------------------------------------------------------------------------------
 
         // Colours, type and shapes follow https://altvr.app/branding, like the Quest menu and the browser converter.
-        const string Look="Packages/com.sidequest.creator-sdk.rigs-converter/Editor/Window/ConvertWindow.uss";
+        const string Look="Packages/com.sidequest.rigs.converter/Editor/Window/ConvertWindow.uss";
         string seen;
         ScrollView page;
         Button drop;

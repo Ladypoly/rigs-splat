@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "com.sidequest.creator-sdk.rigs-converter": {
+    "com.sidequest.rigs.converter": {
       "version": "file:../../packages/RigsConverter",
       "depth": 0,
       "source": "local",
@@ -9,7 +9,7 @@
         "com.unity.modules.uielements": "1.0.0"
       }
     },
-    "com.sidequest.creator-sdk.rigs-player": {
+    "com.sidequest.rigs.player": {
       "version": "file:../../packages/RigsPlayer",
       "depth": 0,
       "source": "local",
