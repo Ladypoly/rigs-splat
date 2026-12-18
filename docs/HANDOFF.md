@@ -14,7 +14,7 @@ The user wants the local [progress page](../Progress.html) kept open and updated
 
 - [README](../README.md) covers setup, controls, conversion and the device library.
 - [Quest 2 Flow and Silk results](quest/QUEST-SILK-DEVICE.md) describes the latest headset tests and their limits.
-- [Refitted detail levels](quest/QUEST-REFINE.md) covers the newest quality work: refitted copies of all three scans in `outputs/Sharp`, what extra sublevels cost, and the licence note. They are measured on PC only. The Quest 2 has a new build and the refitted Church, but the speed test is still open.
+- [Refitted detail levels](quest/QUEST-REFINE.md) covers the newest quality work: refitted copies of all three scans in `outputs/Sharp`, what extra sublevels cost, and the licence note. On Quest 2 the refitted Church holds 71.8 fps, like the original. Haus and Lioness are measured on PC only.
 - [Converting inside Unity](guides/UNITY-CONVERT.md) covers **RIGS → Convert...** from the separate [RigsConverter](../packages/RigsConverter/README.md) plugin, its C# packer and the optional sharpening of any scan. Its output has not run on Quest 2.
 - [Range and FOV detail priority](quest/QUEST-PRIORITY.md) covers the Detail menu option, its PC results and limits.
 - [PC Silk experiment](quest/QUEST-SILK.md) and [Church Flow](quest/QUEST-FLOW.md) explain the renderer changes and previous comparisons.

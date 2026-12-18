@@ -2,9 +2,28 @@
 
 The reduced levels of Church, Haus and Lioness are now fitted to images of the full scan. The viewer draws the same number of splats and keeps about twice as much edge contrast.
 
-Everything below was measured in Unity on PC. Nothing has run on Quest 2 with these files.
+The refitted Church has also run on Quest 2. Haus and Lioness have only been measured in Unity on PC.
 
-## Results
+## Quest 2, Church
+
+Flow, Balanced, 750 px per eye, 18 December 2026. Four automatic 25-second routes in the order old, new, new, old. The battery went from 29 to 33 °C.
+
+| Measure | Original | Refitted |
+| --- | ---: | ---: |
+| Frames per second | 71.8, 71.8 | 71.8, 71.8 |
+| GPU time, mean (ms) | 10.49, 10.52 | 10.10, 10.07 |
+| GPU time, 95th percentile (ms) | 11.4, 11.6 | 11.1, 11.2 |
+| Frames slower than 48 fps | 0, 0 | 0, 0 |
+| Most splats selected (cap 62,500) | 62,489 | 62,495 |
+| Edge contrast, nine views | 29.3% | 73.3% |
+| Pixels changing by over 5 levels | 84 | 92 |
+| Pixels changing by over 20 levels | 1.3 | 7.6 |
+
+The refitted scan is much sharper at the same speed. Detail changes are more noticeable: larger brightness jumps affect more pixels than before, though still under 0.002% of the image.
+
+`tests/quest_refine_run.py` runs the comparison. The viewer draws nothing unless the headset counts as worn.
+
+## PC results
 
 750 × 824, Balanced detail, 50,000–62,500 splats. Edge contrast is the share of the full scan's edge strength that survives. Nine views per scan, none used in fitting.
 
@@ -78,7 +97,7 @@ The archive header has two new optional fields. `fitted` turns off the size and 
 
 **Compatibility:** Quest builds from before 18 December 2026, 13:40, predate both fields. They refuse the seven-level Haus file and show the other two with the old corrections. Install a new build before copying these files.
 
-**Quest 2 status:** a build with both fields is installed, and the refitted Church is on the headset with a matching checksum. It opens without errors. Speed is not measured yet, because the viewer draws nothing while the headset's wear sensor is uncovered. With the sensor covered and the headset resting off-head, `py -3.12 tests/quest_refine_run.py --serial $serial --resting` compares the original and refitted Church in the order old, new, new, old. The original stays in the same folder as `Church-Refit.old`.
+**Quest 2 status:** a build with both fields and the refitted Church are installed. The original stays in the same folder as `Church-Refit.old`. Haus and Lioness on the headset are still the original files.
 
 **Licence:** fitting uses `diff_gaussian_rasterization` from Inria, which is licensed for non-commercial research. Check this before using the refitted files commercially. The viewer does not use it.
 
