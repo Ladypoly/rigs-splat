@@ -11,7 +11,7 @@ The first check compared two selections of splats at the same pose, so it could 
 1. **Size limit of large splats.** The shader fades out splats that cover over 8.5 to 15% of the picture. Perspective stretches a splat towards the edge of the view, so large sky splats faded out there and came back as the head turned. Past 8 to 12 scan units the limit now uses the angular size, which does not depend on where the head points.
 2. **Late entry.** The visible cells are planned every six frames. In a quick turn a strip at the leading edge stayed empty until the next plan. Cells that the turn will bring into view within seven frames now enter early.
 
-PC, five quick turns of 20 to 75 degrees in 0.45 seconds at three standing positions. Mean change per frame in brightness levels, after turning the image back and a light blur:
+PC, five quick turns of 35 to 75 degrees in 0.45 seconds at three standing positions. Mean change per frame in brightness levels, after turning the image back and a light blur:
 
 | Distance in scan units | Church before | Church after | Haus before | Haus after |
 | --- | ---: | ---: | ---: | ---: |
