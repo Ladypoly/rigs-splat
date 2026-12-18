@@ -1,8 +1,10 @@
 # Occlusion culling
 
-Investigated on 18 December 2026 with the refitted Church scan. Measured on PC only. The player is unchanged and nothing has run on Quest 2. A test build confirms the saving on PC, see [test build](#test-build-pc-results).
+Investigated on 18 December 2026 with the refitted Church scan. The player is unchanged.
 
-**Recommendation:** let the scan hide itself. Before the splats are drawn, make a small depth map from the largest splats, then reject everything behind it. In the simulation this removed 38% of the blending work with almost no visible change. Build it as a Quest 2 speed test first, because the headset gain is only an estimate.
+**Result: not worth adding in this form.** The depth map removes 38% of the blending work on PC, but on Quest 2 it makes Church slower: GPU time rises from 10.4 to 15.3 ms and the frame rate falls from 71.8 to 56.3 fps. See [Quest 2 result](#quest-2-result). The sections before the test build are the investigation as written before that run.
+
+**Recommendation before the test:** let the scan hide itself. Before the splats are drawn, make a small depth map from the largest splats, then reject everything behind it. In the simulation this removed 38% of the blending work with almost no visible change. Build it as a Quest 2 speed test first, because the headset gain is only an estimate.
 
 ![Church now, layers drawn, layers that can be seen, layers after the depth test, and the resulting picture](../images/occlusion-church.webp)
 
@@ -87,7 +89,7 @@ To check:
 
 ## Test build, PC results
 
-Built on 18 December 2026 in a separate copy of player 0.1.7, as a switch. The player here is unchanged, and the Quest 2 run is still open. 750 x 824, Church, compared with the same splats drawn without the map.
+Built on 18 December 2026 in a separate copy of player 0.1.7, as a switch. The player here is unchanged. 750 x 824, Church, compared with the same splats drawn without the map.
 
 | Map | Splats in the map | Layers saved, mean (worst view) | Changed pixels, mean (worst view) |
 | --- | ---: | ---: | ---: |
@@ -99,6 +101,22 @@ Built on 18 December 2026 in a separate copy of player 0.1.7, as a switch. The p
 27 still views, 64.6 layers per pixel without the map. Means are for the left eye, the worst view covers both eyes. "Changed" means over 8 of 255 levels.
 
 In motion, the first version changed 0.05% of pixels on the device route and 0.05 to 0.07% in three quick head turns, at most 0.40% in any measured frame. The difference itself changed in at most 0.27% of pixels from one frame to the next. Nothing was visible in the worst frames.
+
+## Quest 2 result
+
+Church route, 1,800 frames, 750 pixels per eye, one run each, 18 December 2026. The same test app with the map off and on (splats over 16 pixels, 4 x 4).
+
+| | Map off | Map on |
+| --- | ---: | ---: |
+| GPU time, mean (ms) | 10.4 | 15.3 |
+| GPU time, 95th percentile (ms) | 11.5 | 16.5 |
+| Frames per second | 71.8 | 56.3 |
+| Splats selected, mean | 54,087 | 50,460 |
+
+- The goal was to save at least 1 ms. The map costs 4.8 ms instead, although the player also selected 7% fewer splats to keep up.
+- The picture on the headset stays the same: 0.01% of pixels differ by over 8 levels on average, 0.05% in the worst of nine views.
+- The cause is not known. The planned run with the map made but not used did not happen, so the cost of making the map and the effect of writing depth are not separated. Candidates are the second vertex pass over the large splats, the 16 map reads per grid corner, and depth writes changing how the tile GPU handles the main pass.
+- One run per setting, in the order off, on. The gap is far larger than the 0.1 ms between repeated runs in [earlier tests](QUEST-FAR.md). The log capture on the PC stopped during the second run, so its log was read from the headset afterwards. The run itself was complete.
 
 ## Method and limits
 
