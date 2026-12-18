@@ -2,7 +2,7 @@
 
 On Quest 2 the refitted Church only flickered on very far background elements. Two causes were found on PC and fixed in the player on 18 December 2026. The scan files are unchanged.
 
-**Status:** measured on PC. The new build is installed on Quest 2, but its speed and the flicker in the headset have not been checked yet.
+**Status:** flicker measured on PC, speed measured on Quest 2. Nobody has judged the flicker in the headset yet.
 
 ## Causes
 
@@ -10,6 +10,23 @@ On Quest 2 the refitted Church only flickered on very far background elements. T
 2. **Budget changes with head motion.** The splat budget falls from 62,500 to 50,000 in motion and rises again at rest. Distant cells have the lowest rank, so they lost their level and got it back each time. They are now planned with a fixed budget of 54,000 and hold their level twice as strongly. Nearby cells take up the changes.
 
 Distant means over 10 scan units. Past 7.5 units only the first two levels are used. Lioness has no such cells and is unchanged.
+
+## Quest 2 speed, Church
+
+Flow, Balanced, 750 px per eye, the same refitted scan with both builds. Four automatic routes of about 25 seconds on 18 December 2026, in the order old, new, new, old.
+
+| Measure | Before | After |
+| --- | ---: | ---: |
+| Frames per second | 71.8, 71.8 | 71.8, 71.8 |
+| GPU time, mean (ms) | 10.12, 10.12 | 10.20, 10.20 |
+| GPU time, 95th percentile (ms) | 11.2, 11.3 | 11.4, 11.4 |
+| Frames slower than 48 fps | 0, 0 | 0, 1 |
+| Most splats selected (cap 62,500) | 62,495 | 61,547 |
+| Edge contrast, nine views | 73.3% | 73.1% |
+| Pixels changing by over 5 levels | 92 | 93 |
+| Pixels changing by over 20 levels | 7.6 | 7.7 |
+
+The last two rows cover the whole image on the moving route, so they do not show the change in the distance. `tests/quest_build_run.py` runs the comparison. The comparison was resumed once, because the log capture stopped during the third run.
 
 ## PC results, Church
 
