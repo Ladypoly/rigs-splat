@@ -40,7 +40,9 @@ namespace RigsV6
         }
         internal int Mid,Close;
         readonly int leaf;
-        internal bool FinePages=>h.levels==5;
+        internal bool FinePages=>h.tiers[h.levels-1]==4;
+        // Detail class of a level. Extra levels share the rules of the class they sit in.
+        int Tier(int id)=>h.tiers[id/cells];
         internal float Stagger,Core;
         internal bool Flow,Silk;
         internal void EnableSilk(){
@@ -150,7 +152,8 @@ namespace RigsV6
         public static RigsClip Open(RigsClip.Header h,RangeSource source,int offset,int length,bool quality){
             if(source==null)throw new NotSupportedException("Open spatial files through the range server");
             if(h.levels==0)h.levels=4;
-            Check((h.levels==4||h.levels==5)&&h.cells>=64&&h.cells<=16384&&(h.rest==45||h.rest==24)&&h.sourceCount>=750000&&h.sourceCount<=h.cells*8192&&h.space=="PLY"&&h.codec=="zlib-planes"
+            if(h.tiers==null||h.tiers.Length==0){h.tiers=new int[Mathf.Clamp(h.levels,0,15)];for(int l=0;l<h.tiers.Length;l++)h.tiers[l]=l;}
+            Check(h.levels>=4&&h.levels<=15&&h.tiers.Length==h.levels&&h.tiers[0]==0&&(h.tiers[h.levels-1]==3||h.tiers[h.levels-1]==4)&&h.cells>=64&&h.cells<=16384&&(h.rest==45||h.rest==24)&&h.sourceCount>=750000&&h.sourceCount<=h.cells*8192&&h.space=="PLY"&&h.codec=="zlib-planes"
                 &&h.frames==1&&h.fps==1&&h.radius>0&&float.IsFinite(h.radius)
                 &&h.center?.Length==3&&Array.TrueForAll(h.center,float.IsFinite)
                 &&h.sizes?.Length==1+(h.levels-1)*h.cells&&h.counts?.Length==h.levels*h.cells&&h.boxes?.Length==10*h.cells
@@ -190,8 +193,8 @@ namespace RigsV6
                 Check(extents[i].x>=0&&extents[i].y>=0&&extents[i].z>=0);
                 desired[i]=i;
             }
-            Check(totals[0]==50000&&totals[1]==200000&&totals[2]>=200000&&totals[2]<=h.sourceCount&&totals[h.levels-1]==h.sourceCount
-                &&(!FinePages||totals[3]>=totals[2]&&totals[3]<=h.sourceCount));
+            Check(totals[0]==50000&&totals[h.levels-1]==h.sourceCount);
+            for(int l=1;l<h.levels;l++)Check(totals[l]>=totals[l-1]&&h.tiers[l]>=h.tiers[l-1]&&h.tiers[l]<=h.tiers[l-1]+1);
             baseCount=totals[0];
             // At most one partially filled block per cell is needed even at worst-case fragmentation.
             blockCount=(capacity+63)/64+cells;
@@ -357,8 +360,8 @@ namespace RigsV6
                     if(Vector3.Dot(delta,forward)<0)weight*=.05f;
                     for(int id=i+cells;id<h.counts.Length;id+=cells){
                         if(h.counts[id]<=h.counts[i])continue;
-                        if(Near&&id>=cells*2){
-                            float bound=id>=cells*3?2.8f:7.5f;
+                        if(Near&&Tier(id)>=2){
+                            float bound=Tier(id)>=3?2.8f:7.5f;
                             // Require enough projected error for a whole detail page.
                             // This prevents one dense rectangular leaf on a distant wall.
                             if(Smooth){
@@ -367,11 +370,11 @@ namespace RigsV6
                                 if(FinePages){
                                     // Reserve original splats for undersampled surfaces within arm's reach.
                                     if(id>=leaf&&(dist>.72f||pixels<(planned[i]==id?15f:19f)))continue;
-                                    bound=id>=leaf?.72f:id>=3*cells?3.5f:5.25f;
+                                    bound=id>=leaf?.72f:Tier(id)>=3?3.5f:5.25f;
                                     if(pixels<(planned[i]==id?5f:6.5f))continue;
                                 }else{
                                     if(pixels<(planned[i]==id?7f:9f))continue;
-                                    bound=id>=cells*3?2.2f:5.25f;
+                                    bound=Tier(id)>=3?2.2f:5.25f;
                                 }
                             }
                             if(Distance(dist,span)>bound*(planned[i]==id?1f:.90f))continue;
@@ -386,14 +389,14 @@ namespace RigsV6
                             float off=Mathf.Max(0,delta.sqrMagnitude-z*z)/Mathf.Max(.001f,z*z);
                             // Flatten both the center bonus and the edge penalty of the finer levels.
                             if(rank.center!=1)off=Mathf.Lerp(.03f,off,rank.center);
-                            if(id>=2*cells)bias*=rank.deep;
+                            if(Tier(id)>=2)bias*=rank.deep;
                             if(Surface&&h.rest==24){
                                 // Reserve more intermediate coverage across the field instead of a few expensive leaves.
-                                if(id>=3*cells)bias*=.53f+.95f/(1f+off*44f);
-                                else if(id>=2*cells)bias*=.91f+.56f/(1f+off*22f);
+                                if(Tier(id)>=3)bias*=.53f+.95f/(1f+off*44f);
+                                else if(Tier(id)>=2)bias*=.91f+.56f/(1f+off*22f);
                             }
-                            else if(id>=3*cells)bias*=.79f+1.02f/(1f+off*32f);
-                            else if(id>=2*cells)bias*=.96f+.67f/(1f+off*32f);
+                            else if(Tier(id)>=3)bias*=.79f+1.02f/(1f+off*32f);
+                            else if(Tier(id)>=2)bias*=.96f+.67f/(1f+off*32f);
                         }
                         if(Detail){
                             // Only magnify near surfaces, with a continuous falloff
@@ -404,9 +407,9 @@ namespace RigsV6
                             float front=Mathf.Clamp01(z/dist);
                             float axis=front*front;
                             if(rank.center!=1&&z>0)axis=Mathf.Lerp(.75f,axis,rank.center);
-                            if(id>=2*cells && id<3*cells)bias*=1f+near*(1.9f+3.1f*axis);
-                            if(id>=3*cells)bias*=1f+near*near*axis*axis*6.5f;
-                            if(FinePages&&id>=3*cells){
+                            if(Tier(id)>=2 && Tier(id)<3)bias*=1f+near*(1.9f+3.1f*axis);
+                            if(Tier(id)>=3)bias*=1f+near*near*axis*axis*6.5f;
+                            if(FinePages&&Tier(id)>=3){
                                 float proximity=Mathf.Clamp01((3.75f-dist)/2f);
                                 bias*=1+rank.near*proximity*proximity*(2.5f+2.5f*axis);
                             }
@@ -422,7 +425,7 @@ namespace RigsV6
                             if(z>0&&blend>0){
                                 float depth=Mathf.Max(z,dist*.70f);
                                 float resolution=area/Mathf.Sqrt(h.counts[id]);
-                                float gain=id>=leaf?.85f:id>=3*cells?1.12f:id>=2*cells?1.08f:1;
+                                float gain=id>=leaf?.85f:Tier(id)>=3?1.12f:Tier(id)>=2?1.08f:1;
                                 float stable=planned[i]==id?1.45f:1;
                                 float nearScore=resolution*gain*stable*8f/(depth+.12f)/(1+.18f*edge*edge);
                                 priority[id]=Mathf.Lerp(priority[id],nearScore,blend*blend*(3f-2f*blend));
@@ -524,7 +527,9 @@ namespace RigsV6
                 map[k++]=unchecked((uint)BitConverter.SingleToInt32Bits(stamp));
             }
         }
-        internal float Duration=>Flow?.37f:FocusDetail?.485f:Steady?.31f+Stagger:Smooth?.285f:Surface?.165f:Adaptive?.138f:.096f;
+        // Fitted levels look alike, so a slower fade hides the change. Finely divided scans
+        // swap too many cells for that and would cut fades short.
+        internal float Duration=>Flow?(h.fitted!=0&&!FinePages?.6f:.37f):FocusDetail?.485f:Steady?.31f+Stagger:Smooth?.285f:Surface?.165f:Adaptive?.138f:.096f;
         int Resolve(int i){
             int id=desired[i],old=current[i];
             if(id<0||slots[id]!=null)return id;
@@ -626,8 +631,8 @@ namespace RigsV6
                 WriteBlocks(active,i,old>=0?stamp:0,ref k);
                 Selected+=h.counts[active];
                 if(active>=leaf)Original+=h.counts[active];
-                else if(active>=3*cells)Close+=h.counts[active];
-                else if(active>=2*cells)Mid+=h.counts[active];
+                else if(Tier(active)>=3)Close+=h.counts[active];
+                else if(Tier(active)>=2)Mid+=h.counts[active];
             }
             Mapped=k/4;
             Peak=Math.Max(Peak,Selected);

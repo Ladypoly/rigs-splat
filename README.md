@@ -43,6 +43,8 @@ Open **RIGS** (`com.sidequest.rigs`). Choose **Scene**, **Source**, **Scale**, *
 | Tree creature | Perch-v6.rigs | V6/Perch-v6.rigs |
 | MMA | mma.rigs | MMA/mma.rigs |
 
+Sharper copies of Church, Haus and Lioness are in `outputs/Sharp` under the same names. The PC simulator uses them when they exist. They need a Quest build made after 18 December. [Results, sublevel costs and licence note](QUEST-REFINE.md).
+
 For a local library, launch RIGS once and copy the converted files into **Internal shared storage → Android → media → com.sidequest.rigs → RIGS** over USB. Reopen the menu to rescan this folder. The five names above have predefined camera placements. Additional RGS6 archives appear by filename after the five built-in choices. Keep an independent backup of files on your PC. The previous RIGS Haus package has separate data.
 
 The viewer selects Flow for spatial scans and the existing mobile playback for static, tree and frame archives. Additional files use a generic initial placement. User-added scenes are local only. The supplied `mma.rigs` uses a fitted floor correction in the viewer. The archive itself stays unchanged.

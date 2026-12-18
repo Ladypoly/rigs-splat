@@ -19,12 +19,12 @@ namespace RigsV6
         {
             public string profile,codec,space;
             public int[] counts;
-            public int rest,sourceCount,cells,levels;
+            public int rest,sourceCount,cells,levels,fitted;
             public float[] boxes;
             public int count, vertices, frames, span;
             public float radius, fps, divisionScale;
             public float[] center, low, step, axes;
-            public int[] sizes, layers, keyframes, atlas;
+            public int[] tiers, sizes, layers, keyframes, atlas;
             public Tree hierarchy;
         }
         public Header info;

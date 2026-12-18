@@ -1,0 +1,80 @@
+# Refitted detail levels
+
+The reduced levels of Church, Haus and Lioness are now fitted to images of the full scan. The viewer draws the same number of splats and keeps about twice as much edge contrast.
+
+Everything below was measured in Unity on PC. Nothing has run on Quest 2 with these files.
+
+## Results
+
+750 × 824, Balanced detail, 50,000–62,500 splats. Edge contrast is the share of the full scan's edge strength that survives. Nine views per scan, none used in fitting.
+
+| Measure | Church | Haus | Lioness |
+| --- | ---: | ---: | ---: |
+| Edge contrast, still | 31 to 76% | 37 to 69% | 33 to 75% |
+| Edge contrast, moving | 31 to 72% | 33 to 64% | 30 to 70% |
+| Edge contrast, close up | 37 to 70% | 35 to 56% | not measured |
+| PSNR, still (dB) | 20.1 to 26.9 | 20.2 to 23.3 | 24.8 to 32.6 |
+| Layers per pixel | 53.8 to 57.0 | 60.9 to 50.5 | 12.4 to 11.8 |
+| Pixels changing by over 5 levels | 66 to 98 | 417 to 211 | 418 to 277 |
+| Pixels changing by over 20 levels | 1.3 to 9.1 | 20.5 to 6.7 | 11.8 to 14.3 |
+| Fades cut short in 25 s | 2 to 33 | 7 to 12 | 0 to 0 |
+| Data read in 25 s (MB) | 31.6 to 31.5 | 51.7 to 45.8 | 9.3 to 9.2 |
+| File (MB) | 2,066 to 2,065 | 455 to 682 | 307 to 307 |
+
+- The peak selection was 62,500 or less in every run, including fades. The page memory on the GPU is a fixed pool and did not grow.
+- The change counts compare the same camera pose before and after one update, out of about 500,000 pixels.
+- Church changes are more visible than before, because its levels now carry more contrast. Transitions are not invisible on any scan.
+- Church blends about 6% more layers, so it needs a Quest 2 timing check first.
+- Close views: six of Church, eight of Haus. Fine gravel and distant stone still look streaky at this budget.
+
+## What more sublevels cost
+
+Haus and Lioness were also built with seven levels, each about twice the previous one, and fitted the same way.
+
+| Measure | Haus, 4 levels | Haus, 7 levels | Lioness, 4 levels | Lioness, 7 levels |
+| --- | ---: | ---: | ---: | ---: |
+| File (MB) | 454 | 682 | 307 | 495 |
+| Edge contrast, still | 68.3% | 69.0% | 75.2% | 76.3% |
+| Edge contrast, moving | 60.3% | 64.3% | 70.2% | 72.1% |
+| Edge contrast, close up | 53.6% | 56.3% | not measured | not measured |
+| Pixels changing by over 5 levels | 180 | 211 | 277 | 249 |
+| Level changes in 25 s | 2,493 | 4,771 | 882 | 1,728 |
+| Data read in 25 s (MB) | 69.3 | 45.8 | 9.2 | 10.0 |
+| Layers per pixel | 46.3 | 50.5 | 11.8 | 13.4 |
+| Planning on the PC processor (ms) | 0.16 | 0.19 | 0.15 | 0.19 |
+
+More levels make each change smaller but about twice as frequent, so they do not hide transitions by themselves. They do spend the budget better while moving and close up. Haus now uses seven levels. Lioness stays at four, because it gains 1 to 2 points for a 61% larger file.
+
+A slower fade helps more. On Haus with four levels, 0.6 s instead of 0.37 s lowered the pixels changing by over 5 levels from 248 to 180. Church keeps 0.37 s: with 0.6 s it cut 127 fades short and changed only 4% fewer pixels.
+
+Extra levels were not tried on Church. Its cells are small: the median cell holds 15 splats at the 200,000 level, while memory is handed out in blocks of 64. More coarse levels would mostly waste memory. A level between 4.2 and 23.9 million could help close up, at roughly 700 MB.
+
+Detail cannot exceed the scan. The finest level already holds every source splat.
+
+## How it works
+
+`gs_import/refine.py` renders the full scan from 900 to 2,200 random cameras. It then optimises all reduced levels together, using random mixtures of levels like the viewer picks. Cells, splat counts and the file layout stay the same. Splats that end up nearly invisible are moved to where the error is largest, inside the same cell and level.
+
+Fitting took 5 to 20 minutes per scan on the PC graphics card. Church needs the card to itself.
+
+The archive header has two new optional fields. `fitted` turns off the size and opacity corrections the viewer applied to the old levels. `tiers` tells it which detail class an extra level belongs to. Archives without these fields render exactly as before.
+
+**Compatibility:** the installed Quest app predates both fields. It refuses the seven-level Haus file and shows the other two with the old corrections. Install a new build before copying these files.
+
+**Licence:** fitting uses `diff_gaussian_rasterization` from Inria, which is licensed for non-commercial research. Check this before using the refitted files commercially. The viewer does not use it.
+
+## Reproduction
+
+The refitted files are in `outputs/Sharp` under their original names. The originals are unchanged, and the PC simulator prefers the refitted copy when it exists.
+
+```powershell
+python gs_import/refine_scans.py Church outputs/Sharp/Church-Refit.rigs
+python gs_import/refine_scans.py Lioness outputs/Sharp/Lioness-Spatial.rigs
+python gs_import/refine_scans.py Haus outputs/Refine/Haus-Fit.rigs
+python gs_import/ladder.py outputs/Refine/Haus-Fit.rigs outputs/Refine/Haus-Start.rigs 100000 400000 1500000
+python gs_import/refine_scans.py Haus outputs/Sharp/Haus-Spatial.rigs --source outputs/Refine/Haus-Start.rigs
+```
+
+To measure, set `RIGS_CASES` to `Haus-Before|Haus|Spatial/Haus-Spatial.rigs;Haus-After|Haus|Sharp/Haus-Spatial.rigs` and so on. Run the Unity batch method `RigsV6.Editor.Checks.RefineAll` with `-force-d3d11`, then `py -3.12 tests/refine_report.py Haus-Before Haus-After` and `py -3.12 tests/refine_publish.py`. `tests/refine_close.py` picks the close Haus views.
+
+The first Haus fit came from an earlier version of the script, so a rerun will be close but not identical.

@@ -79,6 +79,11 @@ namespace RigsV6
             if(reset)Home();
             var path=Path.GetFullPath(Path.Combine(Application.dataPath,"../../outputs",Files[(int)scene]));
             if(movie)path=SceneLibrary.Preferred(path);
+            else{
+                // Refitted copies keep the original file name in their own folder.
+                var sharp=Path.GetFullPath(Path.Combine(Application.dataPath,"../../outputs/Sharp",Path.GetFileName(path)));
+                if(File.Exists(sharp))path=sharp;
+            }
             demo=false;
             if(church&&!File.Exists(path)){
                 path=Path.GetFullPath(Path.Combine(Application.dataPath,"../../outputs/Demo/Courtyard.rigs"));

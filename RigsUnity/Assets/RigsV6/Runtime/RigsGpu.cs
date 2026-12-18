@@ -308,6 +308,7 @@ namespace RigsV6
             if(clip.mint!=null)properties.SetFloat("_MovieRadius",Application.isMobilePlatform?2.2f:3f);
             if(Motion){
                 properties.SetFloat("_Core",clip.spatial.Core);
+                properties.SetFloat("_Fitted",clip.info.fitted!=0?1.04f:0);
                 properties.SetFloat("_Flow",clip.spatial.Flow?1:0);
                 properties.SetFloat("_TransitionTime",clip.spatial.Clock+1);
                 properties.SetFloat("_FadeDuration",clip.spatial.Duration-clip.spatial.Stagger);

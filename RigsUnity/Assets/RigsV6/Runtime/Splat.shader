@@ -33,7 +33,7 @@ Shader "RigsV6/Surface"
    float4x4 _Clip0, _Clip1;
    float4 _Camera0, _Camera1, _ScreenSizeRigs;
    float _Flow;
-   float _TransitionTime,_FadeDuration,_Surface,_Core;
+   float _TransitionTime,_FadeDuration,_Surface,_Core,_Fitted;
    float _MovieRadius;
    uint _RowCapacity;
    struct Input {uint id:SV_VertexID; uint instanceID:SV_InstanceID;};
@@ -132,6 +132,8 @@ Shader "RigsV6/Surface"
            float small=1.-smoothstep(3.,16.,major);
            size+=coarse*small*(.04+.13*distanceWeight);
          }
+         // Levels fitted to renders of the scan already have their final size and opacity.
+         if(_Fitted>0){size=_Fitted;trim=0;}
          x*=size;y*=size;z*=size;
          float cap=_Surface>1.5?1.97:2.10;
          radius=min(radius,cap);
@@ -149,6 +151,7 @@ Shader "RigsV6/Surface"
            // rectangle would look like a moving tile even at constant depth.
            if(opacity<.001)return o;
            radius=2.18;
+           if(_Fitted>0)radius=min(2.18,sqrt(max(0.,2.29*log(max(opacity*60.,1.)))));
            if(_Flow>0 && s.minor.w!=0){
              // When two layers overlap, compensate for source-over attenuation.
              float peak=saturate(s.color.w*fade);

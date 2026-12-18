@@ -8,13 +8,14 @@ RIGS is a capture, conversion and playback toolkit for static and animated Gauss
 
 The current Unity renderer uses spatial pages, adaptive selection, shared stereo sorting and a Flow transition strategy. The interactive Quest app uses Flow for spatial scans. Silk is an experimental depth-crossing and lighting filter evaluated on PC and Quest 2. It reduces larger brightness changes but is too expensive to use as the default on Quest 2.
 
-The user wants the local [progress page](Progress.html) kept open and updated during future work. It currently shows the Balanced, Range and FOV comparison from PC. The Quest 2 Flow versus Silk comparison is still in its view list. Use `progress.py` and the report scripts to update `progress-data.js` atomically. The dashboard and local output files are workspace artifacts.
+The user wants the local [progress page](Progress.html) kept open and updated during future work. It currently shows the refitted scans from PC. The Quest 2 Flow versus Silk comparison is still in its view list. Use `progress.py` and the report scripts to update `progress-data.js` atomically. The dashboard and local output files are workspace artifacts.
 
 ## Where to start
 
 - [README](README.md) covers setup, controls, conversion and the device library.
 - [Quest 2 Flow and Silk results](QUEST-SILK-DEVICE.md) describes the latest headset tests and their limits.
-- [Range and FOV detail priority](QUEST-PRIORITY.md) covers the newest menu option, its PC results and limits.
+- [Refitted detail levels](QUEST-REFINE.md) covers the newest quality work: refitted copies of all three scans in `outputs/Sharp`, what extra sublevels cost, and the licence note. They are measured on PC only and need a new Quest build.
+- [Range and FOV detail priority](QUEST-PRIORITY.md) covers the Detail menu option, its PC results and limits.
 - [PC Silk experiment](QUEST-SILK.md) and [Church Flow](QUEST-FLOW.md) explain the renderer changes and previous comparisons.
 - The Unity project is [RigsUnity](RigsUnity). Use Unity 6000.3.21f1. The PC simulator is launched through **RIGS → Play Quest 2 simulator**.
 - Core renderer files are [RigsGpu.cs](RigsUnity/Assets/RigsV6/Runtime/RigsGpu.cs), [Select.compute](RigsUnity/Assets/RigsV6/Runtime/Select.compute), [Splat.shader](RigsUnity/Assets/RigsV6/Runtime/Splat.shader) and [SpatialCache.cs](RigsUnity/Assets/RigsV6/Runtime/SpatialCache.cs).
