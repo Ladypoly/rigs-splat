@@ -2,7 +2,7 @@
 
 Investigated on 18 December 2026 with the Church scan. Nothing is built into the converters or the player yet.
 
-**Recommendation:** add a **Make collider** option to both converters. It builds a collision mesh from the 1.5-million-splat detail level that the converter already makes, reduces it to at most 100,000 triangles, and stores it in the archive. The player then creates the Unity colliders by itself.
+**Recommendation:** add a **Make collider** option to both converters. It builds a collision mesh from the 1.5-million-splat detail level that the converter already makes, reduces it, and stores it in the archive. For the churchyard alone, 15,000 triangles are enough. The whole 60 m surroundings need about 100,000. The player then creates the Unity colliders by itself.
 
 ![Church splats above, the 100,000-triangle collider below](../images/collider-church.webp)
 
@@ -39,6 +39,26 @@ Build times leave out the 2 to 4 s for reducing. Other findings:
 - **A smaller box is the best saving.** Only 16% of the triangles belong to the churchyard. The rest are trees, houses and the car park.
 - **Plants become solid.** Bushes and trees act like rocks. Removing them would need manual editing.
 
+## Smaller area, and the existing Collider Tool
+
+Collider Tool 0.9.0 is our own Unity package, used in AltspaceCampfire. It turns a mesh into boxes, capsules, spheres and convex pieces. It needs a mesh as input, so it cannot read splats itself. Its solver runs outside Unity, so it was run unchanged on the Church collision mesh, cut to the 28 × 26 m churchyard and reduced to 30,000 triangles.
+
+![Church splats, the 15,000-triangle mesh, and two Collider Tool results](../images/collider-tool-church.webp)
+
+Scores count only the 408,561 view rays inside the churchyard, so they cannot be compared with the table above.
+
+| Collider for the churchyard | Pieces | Typical error | Invisible obstacle | Gap | Reachable ground | Preparing in Unity |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Triangle mesh, 15,000 triangles** | 1 | 6.2 cm | 2.1% | 1.4% | 456 m² | 7 ms |
+| Triangle mesh, 5,000 triangles | 1 | 6.8 cm | 2.5% | 3.2% | 459 m² | 2 ms |
+| Collider Tool, 2 m blocks, up to 16 each | 2,057 | 11.8 cm | 12.2% | 0.3% | 449 m² | 161 ms |
+| Collider Tool, 4 m blocks, up to 32 each | 829 | 17.4 cm | 29.8% | 0.2% | 56 m² | 105 ms |
+
+- **For the building and ground, keep the triangle mesh.** It fits better with far less data. With 4 m blocks the convex pieces closed the way out of the church.
+- **For loose objects, use Collider Tool.** Unity does not allow triangle mesh colliders on moving physics objects, and that is the job the tool was made for.
+- The tool took 30 to 38 s on 14 threads. Cutting into blocks was added for this test, because the tool allows at most 128 pieces per mesh. Its doorway protection works per mesh, so cuts through an opening may have weakened it. Other settings were not tried.
+- For the Unity timing, its 70 and 127 boxes and capsules were loaded as convex meshes too. Ray and capsule times were too uneven in this run to rank the options.
+
 ## Cost in Unity
 
 Unity 6000.3.21f1 on the PC, static `MeshCollider`, mesh made from all splats:
@@ -68,7 +88,7 @@ The processor-only prototype is the fallback plan. It needs no GPU and had the f
 
 - **Surface reconstruction (SuGaR, 2DGS, MILo):** these retrain or regularize the scan and generally need the original photos, which a converter does not have.
 - **Depth images fused into a mesh:** works from the splats alone, but was slowest here and its floor was off by 13 cm. The version tested was not tuned, and its rasterizer is licensed for non-commercial use.
-- **Boxes or convex pieces:** fast, and right for small objects that move. Convex pieces close doorways and windows in a building unless there are very many.
+- **Boxes or convex pieces for the whole scan:** tested above. Right for objects that move, worse for buildings.
 - **One collider per splat:** far too many, and faint splats would become solid.
 
 ## Limits of this test
