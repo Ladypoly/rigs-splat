@@ -76,7 +76,9 @@ Fitting took 5 to 20 minutes per scan on the PC graphics card. Church needs the 
 
 The archive header has two new optional fields. `fitted` turns off the size and opacity corrections the viewer applied to the old levels. `tiers` tells it which detail class an extra level belongs to. Archives without these fields render exactly as before.
 
-**Compatibility:** the installed Quest app predates both fields. It refuses the seven-level Haus file and shows the other two with the old corrections. Install a new build before copying these files.
+**Compatibility:** Quest builds from before 18 December 2026, 13:40, predate both fields. They refuse the seven-level Haus file and show the other two with the old corrections. Install a new build before copying these files.
+
+**Quest 2 status:** a build with both fields is installed, and the refitted Church is on the headset with a matching checksum. It opens without errors. Speed is not measured yet, because the viewer draws nothing while the headset's wear sensor is uncovered. With the sensor covered and the headset resting off-head, `py -3.12 tests/quest_refine_run.py --serial $serial --resting` compares the original and refitted Church in the order old, new, new, old. The original stays in the same folder as `Church-Refit.old`.
 
 **Licence:** fitting uses `diff_gaussian_rasterization` from Inria, which is licensed for non-commercial research. Check this before using the refitted files commercially. The viewer does not use it.
 
