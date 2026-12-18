@@ -2,8 +2,9 @@
 
 ## 0.1.9
 
-- Streams: a range whose data stops arriving is given up after 15 seconds without progress and tried again, like a failed request. Mono's HttpClient never times out a body that stops, so the clip used to wait for good, and closing it left its reader thread behind. The host name is now looked up on its own before the first request and after a failure, so a lookup that hangs ends at the same deadline.
+- Streams: a range whose data stops arriving is given up after 15 seconds without progress and tried again, like a failed request. Mono's HttpClient never times out a body that stops, so the clip used to wait for good, and closing it left its reader thread behind. A connection lost during a range is tried again too; it used to end the clip. The host name is looked up on its own before each request, so a lookup that hangs ends at the same deadline.
 - Local files are opened with delete sharing, so the app that owns a file can delete it while it plays. Windows refused that until the player closed the file.
+- Outside Windows, a stream's session file no longer outlives an app that is killed: its name is removed as soon as it is open.
 
 ## 0.1.8
 

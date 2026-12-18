@@ -58,15 +58,19 @@ namespace RigsV6.Tests
 
         [Test] public void AStalledRangeIsTriedAgain(){
             var file=Data(1<<16);
+            using var server=new StallServer(file,n=>n==2);
+            using var source=new RangeSource(server.Url,Application.temporaryCachePath,default);
+            source.Read(1,16); // the first request after a domain reload is slow to start, so it gets the full deadline
             int saved=RangeSource.StallMs;
-            RangeSource.StallMs=300;
+            RangeSource.StallMs=1000;
             try{
-                using var server=new StallServer(file,n=>n==1);
-                using var source=new RangeSource(server.Url,Application.temporaryCachePath,default);
-                var clock=Stopwatch.StartNew();
-                CollectionAssert.AreEqual(file,source.Read(0,file.Length));
-                Assert.AreEqual(2,source.Requests);
-                Assert.Less(clock.ElapsedMilliseconds,5000);
+                byte[] read=null;Exception failed=null;
+                var reader=new Thread(()=>{try{read=source.Read(0,file.Length);}catch(Exception e){failed=e;}}){IsBackground=true};
+                reader.Start();
+                Assert.IsTrue(reader.Join(6000),"The stalled range was not tried again");
+                if(failed!=null)throw failed;
+                CollectionAssert.AreEqual(file,read);
+                Assert.AreEqual(3,source.Requests);Assert.AreEqual(3,server.Requests);
             }finally{RangeSource.StallMs=saved;}
         }
         [Test] public void StoppingEndsAStalledRead(){

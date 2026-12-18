@@ -17,7 +17,7 @@ namespace RigsV6
         // while it looks a host name up it holds a lock that other requests to that host wait on. So the worker
         // keeps its own deadline: a step with no progress for this long ends the request, and the range is retried.
         internal static int StallMs=15000;
-        bool resolved;
+        Task<IPAddress[]> lookup;
         readonly Uri uri;
         readonly string fileName;
         readonly Stream cache;
@@ -60,6 +60,9 @@ namespace RigsV6
                 throw new ArgumentException("Use HTTPS or a loopback HTTP address");
             fileName=Path.Combine(folder,"rigs-"+Guid.NewGuid().ToString("N")+".tmp");
             cache=new FileStream(fileName,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,8192,FileOptions.DeleteOnClose);
+            // Outside Windows, delete-on-close is an unlink at Close, so an app that is killed leaves the file
+            // behind. Unlinked now, the open file stays usable and nothing is left.
+            if(Environment.OSVersion.Platform!=PlatformID.Win32NT)File.Delete(fileName);
             client=new HttpClient(new HttpClientHandler{UseProxy=false,AllowAutoRedirect=false,UseCookies=false});
         }
         public byte[] Read(long offset,int size,byte[] buffer=null,bool partial=false)
@@ -82,8 +85,8 @@ namespace RigsV6
                 try{Fetch(offset,data,size);break;}
                 catch(Exception e) when(attempt<7 && !token.IsCancellationRequested &&
                         (e is HttpRequestException || e is System.Net.Sockets.SocketException || e is IOException ||
-                        e is OperationCanceledException || e is TimeoutException)){
-                    resolved=false;
+                        e is WebException || e is OperationCanceledException || e is TimeoutException)){
+                    // Mono reports a connection lost during the body as a WebException.
                     token.WaitHandle.WaitOne(Math.Min(2500,100<<attempt));
                 }
             }
@@ -95,11 +98,10 @@ namespace RigsV6
             long began=System.Diagnostics.Stopwatch.GetTimestamp();
             long end=checked(start+count-1);
             using var request=CancellationTokenSource.CreateLinkedTokenSource(token);
-            if(!resolved){
-                // By itself first, so a lookup that hangs ends at the deadline and not inside the request.
-                Within(Dns.GetHostAddressesAsync(uri.DnsSafeHost),request);
-                resolved=true;
-            }
+            // Looked up by itself before each request, so a lookup that hangs ends at the deadline and not inside
+            // the request, where Mono looks the host up again every two minutes. One still running is waited on.
+            if(lookup==null||lookup.IsCompleted)lookup=Dns.GetHostAddressesAsync(uri.DnsSafeHost);
+            Within(lookup,request);
             using var req=new HttpRequestMessage(HttpMethod.Get,uri);
             req.Headers.Range=new RangeHeaderValue(start,end);
             if(etag!=null)req.Headers.IfMatch.Add(etag);
@@ -143,7 +145,8 @@ namespace RigsV6
             catch(OperationCanceledException) when(token.IsCancellationRequested){}
             try{request.Cancel();}catch(AggregateException){}
             try{response?.Dispose();}catch(Exception){}
-            _=step.ContinueWith(t=>t.Exception,TaskContinuationOptions.OnlyOnFaulted);
+            // A response that still arrives is closed, so it doesn't hold one of the host's connections.
+            _=step.ContinueWith(t=>{if(t.Status==TaskStatus.RanToCompletion)(t.Result as IDisposable)?.Dispose();else _=t.Exception;});
             token.ThrowIfCancellationRequested();
             throw new TimeoutException($"No data from {uri.Host} for {StallMs/1000} s");
         }
