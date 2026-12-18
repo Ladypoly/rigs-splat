@@ -19,6 +19,8 @@ namespace RigsV6.Convert
         public string scripts="",mintfmt="";
         public float scale=1;
         public bool sharpen;
+        // Off leaves room for other programs: half the processor threads, low priority, and pauses and spare memory on the graphics card.
+        public bool fullSpeed;
         public string sharpenPython="",mintPython="";
         // Tried in order when sharpenPython cannot load the GPU packages.
         public string[] sharpenOthers=Array.Empty<string>();
@@ -53,6 +55,7 @@ namespace RigsV6.Convert
         public const string NoMintfmt="Needs the mintfmt package, which has no licence to be bundled. Choose its folder under Options, then press Retry.";
         public const string NoMintPython="Needs Python 3.10 or newer with NumPy 1.26 or newer. Install them, then press Retry.";
         public const string NoSharpen="Sharpening needs Python with PyTorch, Numba and diff_gaussian_rasterization. Turn it off or choose that Python under Options.";
+        int Threads=>Math.Max(1,options.fullSpeed?Environment.ProcessorCount-2:Environment.ProcessorCount/2);
         static bool Windows=>Path.DirectorySeparatorChar=='\\';
         public void Cancel()=>stop.Cancel();
         void Say(string text)=>Log.Enqueue(text);
@@ -65,6 +68,11 @@ namespace RigsV6.Convert
             using var s=SplatSource.Open(path);return s==null;
         }
         void Run(){
+            var thread=Thread.CurrentThread;var old=thread.Priority;
+            if(!options.fullSpeed)thread.Priority=System.Threading.ThreadPriority.BelowNormal;
+            try{Convert();}finally{thread.Priority=old;}
+        }
+        void Convert(){
             var o=options;
             string source=Path.GetFullPath(o.source),output=Path.GetFullPath(o.output);
             if(!File.Exists(source))throw new FileNotFoundException("The source file is missing.");
@@ -82,7 +90,7 @@ namespace RigsV6.Convert
                 else{if(o.sharpen&&string.IsNullOrEmpty(o.sharpenPython))throw new FileNotFoundException(NoSharpen);if(o.sharpen)PickPython();Splats(source,made,work);}
                 stop.Token.ThrowIfCancellationRequested();
                 if(o.sharpen&&ext!=".mint"){
-                    if(Result.profile!="spatial-gs-1")Say($"Sharpening skipped. It needs at least {Count(RigsPacker.SpatialMinimum)} splats.");
+                    if(Result.profile!="spatial-gs-1")Skip($"needs at least {Count(RigsPacker.SpatialMinimum)} splats");
                     else made=Sharpen(made,work);
                 }
                 stop.Token.ThrowIfCancellationRequested();
@@ -107,7 +115,7 @@ namespace RigsV6.Convert
                 }
                 Space(made,src);
                 Say($"{Count(src.Count)} splats, harmonics degree {(src.Rest==0?0:src.Rest==9?1:src.Rest==24?2:3)}");
-                Result=RigsPacker.Pack(src,made,options.scale,stop.Token,Report);
+                Result=RigsPacker.Pack(src,made,options.scale,stop.Token,Report,Threads,!options.fullSpeed);
                 if(Result.skipped>0)Say($"{Count(Result.skipped)} broken splats left out");
                 Say($"{Result.profile}, levels {string.Join(" / ",Array.ConvertAll(Result.levels,Count))}");
             }finally{src?.Dispose();}
@@ -124,7 +132,7 @@ namespace RigsV6.Convert
             if(string.IsNullOrEmpty(options.mintPython))throw new FileNotFoundException(NoMintPython);
             string script=Path.Combine(options.scripts,"convert_mint.py");
             Report("Converting MINT clip",0);
-            Process(options.mintPython,$"-u \"{script}\" \"{source}\" \"{made}\" --up {Floats(options.mintUp)} --center {Floats(options.mintCenter)}",Path.GetDirectoryName(made),line=>{
+            Process(options.mintPython,$"-u \"{script}\" \"{source}\" \"{made}\" --up {Floats(options.mintUp)} --center {Floats(options.mintCenter)} --workers {Math.Min(4,Threads)}",Path.GetDirectoryName(made),line=>{
                 var m=Regex.Match(line,@"^(\d+) of (\d+)");
                 if(m.Success)progress=int.Parse(m.Groups[1].Value)/(float)int.Parse(m.Groups[2].Value);
             });
@@ -141,21 +149,29 @@ namespace RigsV6.Convert
             }
             throw new Exception("None of the Pythons found can sharpen. "+why);
         }
+        void Skip(string why){Result.note="Not sharpened: "+why;Say(Result.note);}
         string Sharpen(string made,string work){
             string script=Path.Combine(options.scripts,"refine_any.py"),sharp=Path.Combine(work,"sharp.rigs");
             Report("Sharpening on the GPU",0);
-            float steps=0;
-            Process(options.sharpenPython,$"-u \"{script}\" \"{made}\" \"{sharp}\"",Path.GetDirectoryName(made),line=>{
+            float steps=0;string skipped=null;
+            Process(options.sharpenPython,$"-u \"{script}\" \"{made}\" \"{sharp}\""+(options.fullSpeed?"":" --gentle"),Path.GetDirectoryName(made),line=>{
                 var m=Regex.Match(line,@"^steps (\d+)");if(m.Success)steps=int.Parse(m.Groups[1].Value);
+                m=Regex.Match(line,@"^(\d+) views of (\d+)");if(m.Success)Report("Drawing the full scan",int.Parse(m.Groups[1].Value)/float.Parse(m.Groups[2].Value,CultureInfo.InvariantCulture));
+                m=Regex.Match(line,@"^references");if(m.Success)Report("Sharpening on the GPU",0);
                 m=Regex.Match(line,@"^(\d+) loss");if(m.Success&&steps>0)progress=int.Parse(m.Groups[1].Value)/steps;
+                if(line.StartsWith("skipped: ",StringComparison.Ordinal))skipped=line.Substring(9);
             });
-            return sharp;
+            if(skipped==null)return sharp;
+            Skip(skipped);return made;
         }
         void Process(string exe,string args,string folder,Action<string> line){
             var info=new ProcessStartInfo(exe,args){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=folder};
             info.EnvironmentVariables["PYTHONIOENCODING"]="utf-8";
             // Keep Python from writing into the plugin folder.
             info.EnvironmentVariables["PYTHONDONTWRITEBYTECODE"]="1";
+            // Number libraries otherwise start one thread per processor in every process.
+            if(!options.fullSpeed)foreach(var name in new[]{"OMP_NUM_THREADS","OPENBLAS_NUM_THREADS","MKL_NUM_THREADS","NUMBA_NUM_THREADS"})
+                info.EnvironmentVariables[name]=Math.Max(1,Threads/4).ToString(CultureInfo.InvariantCulture);
             if(!string.IsNullOrEmpty(options.mintfmt))info.EnvironmentVariables["PYTHONPATH"]=options.mintfmt;
             using var p=new Process{StartInfo=info};
             var tail=new ConcurrentQueue<string>();
@@ -166,6 +182,8 @@ namespace RigsV6.Convert
             }
             p.OutputDataReceived+=(s,e)=>Take(e.Data);p.ErrorDataReceived+=(s,e)=>Take(e.Data);
             try{p.Start();}catch(System.ComponentModel.Win32Exception){throw new FileNotFoundException("Could not start "+exe+". Check that it is installed.");}
+            // Worker processes started later inherit this.
+            if(!options.fullSpeed)try{p.PriorityClass=ProcessPriorityClass.BelowNormal;}catch(Exception e) when(e is InvalidOperationException||e is System.ComponentModel.Win32Exception||e is NotSupportedException){}
             p.BeginOutputReadLine();p.BeginErrorReadLine();
             while(!p.WaitForExit(100))if(stop.IsCancellationRequested){Kill(p);stop.Token.ThrowIfCancellationRequested();}
             p.WaitForExit();

@@ -66,8 +66,10 @@ class Camera:
         p=torch.zeros(4,4,device=dev);p[0,0]=1/self.tx;p[1,1]=1/self.ty;p[2,2]=far/(far-near);p[2,3]=-far*near/(far-near);p[3,2]=1
         self.m=m.T;self.full=self.m@p.T
 
-def colors(p,ids,eye):
+def colors(p,ids,eye,part=1<<20):
     """Same spherical harmonics and 0..1 clamp as the viewer. Clamped colors keep a small gradient."""
+    # Harmonics need many times the memory of the result, so full scans go through in parts.
+    if len(ids)>part and not torch.is_grad_enabled():return torch.cat([colors(p,i,eye) for i in ids.split(part)])
     x,y,z=F.normalize(p['xyz'][ids].detach()-eye,dim=1).unbind(1)
     b=[-.488602512*y,.488602512*z,-.488602512*x,1.09254843*x*y,-1.09254843*y*z,.315391565*(3*z*z-1),-1.09254843*x*z,.546274215*(x*x-y*y)]
     if p['rest'].shape[1]==15:
@@ -132,8 +134,16 @@ class Model:
     """All levels in one set of tensors. The finest level is the scan itself and stays fixed."""
     def __init__(self,a,trained):
         self.a=a;self.trained=trained
-        parts=[unpack(a.level(l),a.rest) for l in range(a.levels)]
-        self.p={k:torch.cat([q[k] for q in parts]) for k in parts[0]}
+        # Filled in parts, because a second copy of a large scan does not fit on the graphics card.
+        self.p=None;at=0;total=int(a.counts.sum())
+        for l in range(a.levels):
+            rows=a.level(l)
+            for s in range(0,len(rows),1<<20):
+                q=unpack(rows[s:s+(1<<20)],a.rest);n=len(q['xyz'])
+                if self.p is None:self.p={k:torch.empty((total,*v.shape[1:]),device=dev) for k,v in q.items()}
+                for k,v in q.items():self.p[k][at:at+n]=v
+                at+=n
+            del rows,q,v
         self.p['alpha']=torch.logit(self.p['alpha'].clamp(.004,.996))
         self.first=np.r_[0,np.cumsum(a.counts.sum(1))]
         off=[self.first[l]+np.r_[0,np.cumsum(a.counts[l])] for l in range(a.levels)]
@@ -161,19 +171,25 @@ def ssim(a,b):
     return ((2*m[0]*m[1]+1e-4)*(2*c+9e-4)/((m[0]**2+m[1]**2+1e-4)*(va+vb+9e-4))).mean()
 
 RATE=dict(xyz=.04,quat=.003,scale=.01,alpha=.04,dc=.008,rest=.0006)
-def train(model,cuts,cams,steps,budget=(35000,140000),seed=0,grow=1.,log=None,check=None):
+def breathe(start,share):
+    """Leave the graphics card free for other programs for part of the time, so the desktop stays smooth."""
+    if share:torch.cuda.synchronize();time.sleep(share*(time.perf_counter()-start))
+def train(model,cuts,cams,steps,budget=(35000,140000),seed=0,grow=1.,log=None,check=None,pause=0.):
+    """pause is the idle time after each step, as a share of the time the step took."""
     rng=np.random.default_rng(seed);P=model.p;N=model.free
     count=torch.zeros(N,device=dev)
     score=torch.zeros(N,device=dev);seen=torch.zeros(N,device=dev)
     leaf=model.leaf();t0=time.time();total=0
     shots=torch.empty((len(cams),3,cams[0].h,cams[0].w),dtype=torch.uint8,pin_memory=True)
     with torch.no_grad():
-        for i,c in enumerate(cams):shots[i]=(render(leaf,c).clamp(0,1)*255+.5).byte()
+        for i,c in enumerate(cams):
+            at=time.perf_counter();shots[i]=(render(leaf,c).clamp(0,1)*255+.5).byte();breathe(at,pause)
+            if i%50==49:print(i+1,'views of',len(cams),flush=True)
     del leaf;torch.cuda.empty_cache();print('references',len(cams),round(time.time()-t0,1),'s',flush=True);t0=time.time()
     # Allocated after the references, which need the most memory on large scans.
     m1={k:torch.zeros_like(P[k][:N]) for k in RATE};m2={k:torch.zeros_like(P[k][:N]) for k in RATE}
     for it in range(steps):
-        i=int(rng.integers(len(cams)));cam=cams[i]
+        at=time.perf_counter();i=int(rng.integers(len(cams)));cam=cams[i]
         size=math.exp(rng.uniform(*np.log(budget)))
         pick,used=cuts.plan(cam,size,.5,rng)
         ids=model.ids(pick);own=ids[ids<N];q=model.take(ids)
@@ -199,6 +215,7 @@ def train(model,cuts,cams,steps,budget=(35000,140000),seed=0,grow=1.,log=None,ch
             P['scale'][own]=P['scale'][own].clamp(-14,6);P['alpha'][own]=P['alpha'][own].clamp(-5.5,6)
             if it%400==399 and it<steps*.6:
                 moved=recycle(model,score,seen,m1,m2,count,rng);score.zero_();seen.zero_()
+        breathe(at,pause)
         if it%1000==999:
             print(it+1,'loss',round(total/1000,5),round((it+1)/(time.time()-t0),1),'it/s',check(model) if check and it%4000==3999 else '',flush=True);total=0
     with torch.no_grad():P['quat'][:N]=F.normalize(P['quat'][:N],dim=1)

@@ -29,16 +29,21 @@ def cameras(model,n,rng):
     print('cameras',n,'of',tries,'scan size',round(size,3),flush=True)
     return cams
 
-def main(source,out,steps,views):
+class TooBig(Exception):pass
+PER_SPLAT=lambda rest:4*(14+rest)*1.15+120
+def main(source,out,steps,views,gentle=False):
     torch.manual_seed(0);rng=np.random.default_rng(5);a=Archive(source)
-    need=a.counts.sum()*4*(14+a.rest)*1.15+6e9;free=torch.cuda.mem_get_info()[0]
-    if need>free:raise SystemExit(f'Sharpening this scan needs about {need/1e9:.0f} GB of free graphics memory, {free/1e9:.0f} GB is available.')
+    need=float(a.counts.sum())*PER_SPLAT(a.rest)+4e9;free,total=torch.cuda.mem_get_info()
+    if need>free:raise TooBig(f'needs about {need/1e9:.0f} GB of free graphics memory, {free/1e9:.0f} GB is free')
+    # Windows would otherwise move the rest into ordinary memory, which is hundreds of times slower.
+    # PyTorch also keeps freed memory until it reaches this limit, so the gentle one leaves more for other programs.
+    torch.cuda.set_per_process_memory_fraction(min(1.,(max(need,min(.6*total,free-3e9)) if gentle else free-5e8)/total))
     # Nearest distances at which the viewer allows each detail class.
     reach=[[99,99,5.25,2.2][t] for t in a.h.get('tiers') or range(a.levels)]
     print('steps',steps,flush=True)
     cuts=Cuts(a,reach);model=Model(a,a.levels-1)
-    train(model,cuts,cameras(model,views,rng),steps)
-    save(model,out,dict(fitted=1));print('saved',Path(out).stat().st_size,flush=True)
+    train(model,cuts,cameras(model,views,rng),steps,pause=.35 if gentle else 0.)
+    save(model,out,dict(fitted=1));print('saved',Path(out).stat().st_size,'graphics memory',round(torch.cuda.max_memory_reserved()/1e9,1),'GB',flush=True)
 def check():
     """Draw one splat and its gradient. Other versions of the rasterizer import fine but take different settings."""
     p={k:torch.tensor([v],dtype=torch.float32,device=dev) for k,v in dict(xyz=[0,0,2],quat=[1,0,0,0],scale=[-2,-2,-2],alpha=[.9],dc=[[1,1,1]],rest=[[0,0,0]]*8).items()}
@@ -47,8 +52,14 @@ def check():
     assert img.max()>.3 and p['scale'].grad.abs().sum()>0,'The rasterizer draws nothing'
     print('ready',flush=True)
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('source',nargs='?');p.add_argument('out',nargs='?');p.add_argument('--check',action='store_true')
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('source',nargs='?');p.add_argument('out',nargs='?');p.add_argument('--check',action='store_true');p.add_argument('--gentle',action='store_true',help='leave room for other programs')
     p.add_argument('--steps',type=int,default=16000);p.add_argument('--views',type=int,default=1200);o=p.parse_args()
     if o.check:check()
     elif not o.out:p.error('source and out are required')
-    else:main(o.source,o.out,o.steps,o.views)
+    else:
+        # The converter keeps the scan without sharpening when it reads this line.
+        try:main(o.source,o.out,o.steps,o.views,o.gentle)
+        except TooBig as e:print('skipped:',e,flush=True)
+        except RuntimeError as e:
+            if 'out of memory' not in str(e):raise
+            print('skipped: ran out of graphics memory',flush=True)

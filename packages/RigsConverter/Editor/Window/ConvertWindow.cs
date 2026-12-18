@@ -15,7 +15,7 @@ namespace RigsV6.Convert
         [Serializable] sealed class Settings
         {
             public float scale=1;
-            public bool sharpen;
+            public bool sharpen,fullSpeed;
             public Vector3 mintUp=new Vector3(.0901f,.5425f,.8352f),mintCenter=new Vector3(0,.18f,-.14f);
         }
         [Serializable] sealed class Item
@@ -103,7 +103,7 @@ namespace RigsV6.Convert
             var s=next.settings;
             next.state=State.Running;next.output=FreeName(next.source);current=next;Save();
             Begin(Converter.Start(FindTools(new Options{source=next.source,output=next.output,scale=s.scale,
-                sharpen=s.sharpen&&!next.Mint,
+                sharpen=s.sharpen&&!next.Mint,fullSpeed=s.fullSpeed,
                 mintUp=new[]{s.mintUp.x,s.mintUp.y,s.mintUp.z},mintCenter=new[]{s.mintCenter.x,s.mintCenter.y,s.mintCenter.z}})));
         }
         // A script reload or play mode would end the worker, so both wait until the conversion is over.
@@ -123,7 +123,7 @@ namespace RigsV6.Convert
             if(j.Error!=null){Fail(i,j.Error);Debug.LogWarning($"RIGS could not convert {Path.GetFileName(i.source)}: {j.Error}");}
             else if(j.Task.IsCanceled||j.Task.IsFaulted)i.state=State.Cancelled;
             else{
-                i.state=State.Done;i.note=$"{EditorUtility.FormatBytes(j.Result.bytes)}, {Math.Max(1,Math.Round(j.Seconds)):F0} s";
+                i.state=State.Done;i.note=$"{EditorUtility.FormatBytes(j.Result.bytes)}, {Math.Max(1,Math.Round(j.Seconds)):F0} s"+(string.IsNullOrEmpty(j.Result.note)?"":". "+j.Result.note);
                 string asset=Asset(i);
                 AssetDatabase.ImportAsset(asset);
                 Debug.Log($"RIGS converted {asset} in {j.Seconds:F0} s",AssetDatabase.LoadMainAssetAtPath(asset));
@@ -317,11 +317,14 @@ namespace RigsV6.Convert
             Text(panel,"For files you add next","h2");
             var scale=new FloatField("Metres per unit"){value=settings.scale,isDelayed=true,tooltip="Multiplies the scan size. Fine detail loads within about 2 m of the viewer, so scans in other units need this."};
             scale.RegisterValueChangedCallback(e=>{settings.scale=e.newValue>0?e.newValue:1;scale.SetValueWithoutNotify(settings.scale);});panel.Add(scale);
+            var full=new Toggle("Use full speed"){value=settings.fullSpeed,tooltip="Uses nearly all processor threads and the whole graphics card."};
+            full.RegisterValueChangedCallback(e=>settings.fullSpeed=e.newValue);panel.Add(full);
+            Text(panel,"Off keeps your PC usable while we convert. It takes a bit longer.","small","hint");
             bool can=Tools.Get(Tools.SharpenPython)!="";
             var sharpen=new Toggle("Sharpen on the GPU"){value=settings.sharpen&&can,tooltip="Fits the reduced levels to renders of the full scan."};
             sharpen.RegisterValueChangedCallback(e=>settings.sharpen=e.newValue);sharpen.SetEnabled(can);panel.Add(sharpen);
             settings.sharpen&=can;
-            Text(panel,can?"Takes about 10 minutes per scan. The rasterizer it uses is for non-commercial research only.":"No Python with PyTorch, Numba and diff_gaussian_rasterization found.","small","hint");
+            Text(panel,can?"Takes about 10 to 20 minutes per scan. The rasterizer it uses is for non-commercial research only.":"No Python with PyTorch, Numba and diff_gaussian_rasterization found.","small","hint");
             var up=new Vector3Field("MINT floor normal"){value=settings.mintUp,tooltip="Up direction of the clip in its own axes. The default fits the MMA clip."};
             up.RegisterValueChangedCallback(e=>settings.mintUp=e.newValue);panel.Add(up);
             var center=new Vector3Field("MINT centre"){value=settings.mintCenter,tooltip="Point placed in front of the viewer. The default fits the MMA clip."};

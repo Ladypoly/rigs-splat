@@ -12,6 +12,8 @@ namespace RigsV6.Convert
     public sealed class PackResult
     {
         public string profile;public int splats,skipped,harmonics,cells;public int[] levels;public long bytes;
+        // Says when an optional step was left out.
+        public string note="";
     }
     // Writes RGS6 static and spatial archives. Scans from 750,000 splats become spatial and keep every splat
     // in the finest level. Smaller ones get the two fixed tiers the player expects.
@@ -21,20 +23,22 @@ namespace RigsV6.Convert
         const int Base=50000,Second=200000;
         internal struct Point { public float x,y,z;public int id; }
 
-        public static PackResult Pack(SplatSource src,string dest,float scale,CancellationToken stop,Action<string,float> report){
+        // "threads" limits how many processor threads work at once, and "low" lets other programs go first. Neither changes the result.
+        public static PackResult Pack(SplatSource src,string dest,float scale,CancellationToken stop,Action<string,float> report,int threads=0,bool low=false){
+            if(threads<1)threads=Math.Max(1,Environment.ProcessorCount-2);
             if(!(scale>0)||float.IsInfinity(scale))throw new ArgumentException("Scale must be above zero.");
             long size=(long)src.Count*sizeof(Point);
             var memory=Marshal.AllocHGlobal((IntPtr)size);
             string payload=dest+".pages";
             try{
                 var points=(Point*)memory;
-                int n=Load(src,points,scale,stop,report);
+                int n=Load(src,points,scale,stop,report,threads,low);
                 if(n==0)throw new InvalidDataException("No usable splats in this file.");
                 bool spatial=n>=SpatialMinimum;
                 // The spatial player reads second or third degree harmonics only. Lower degrees are padded with zeros.
                 int rest=Math.Min(src.Rest,45);if(spatial&&rest<24)rest=24;
                 var result=new PackResult{splats=n,skipped=src.Count-n,harmonics=rest,profile=spatial?"spatial-gs-1":"static-gs-1"};
-                var work=new Work{src=src,points=points,n=n,rest=rest,scale=scale,stop=stop,report=report,dest=dest,payload=payload};
+                var work=new Work{src=src,points=points,n=n,rest=rest,scale=scale,stop=stop,report=report,dest=dest,payload=payload,threads=threads,low=low};
                 if(spatial)work.Spatial(result);else work.Static(result);
                 result.bytes=new FileInfo(dest).Length;
                 return result;
@@ -43,10 +47,10 @@ namespace RigsV6.Convert
                 if(File.Exists(payload))File.Delete(payload);
             }
         }
-        static int Load(SplatSource src,Point* points,float scale,CancellationToken stop,Action<string,float> report){
+        static int Load(SplatSource src,Point* points,float scale,CancellationToken stop,Action<string,float> report,int threads,bool low){
             const int Block=65536;int blocks=(src.Count+Block-1)/Block,done=0;
             var kept=new int[blocks];
-            Run(blocks,stop,b=>{
+            Run(blocks,stop,threads,low,b=>{
                 float* row=stackalloc float[SplatSource.Fixed+72];
                 int from=b*Block,to=Math.Min(src.Count,from+Block),at=from;
                 for(int i=from;i<to;i++){
@@ -64,9 +68,15 @@ namespace RigsV6.Convert
             }
             return n;
         }
-        static void Run(int count,CancellationToken stop,Action<int> body){
+        // Pool threads are shared with Unity, so each gets its priority back.
+        static void Yielding(bool low,Action body){
+            var t=Thread.CurrentThread;var old=t.Priority;
+            if(low)t.Priority=ThreadPriority.BelowNormal;
+            try{body();}finally{if(low)t.Priority=old;}
+        }
+        static void Run(int count,CancellationToken stop,int threads,bool low,Action<int> body){
             try{
-                Parallel.For(0,count,new ParallelOptions{CancellationToken=stop,MaxDegreeOfParallelism=Math.Max(1,Environment.ProcessorCount-2)},body);
+                Parallel.For(0,count,new ParallelOptions{CancellationToken=stop,MaxDegreeOfParallelism=threads},i=>Yielding(low,()=>body(i)));
             }catch(AggregateException e){
                 // Show the cause, not the wrapper.
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e.Flatten().InnerExceptions[0]).Throw();
@@ -109,15 +119,15 @@ namespace RigsV6.Convert
                 if(k<=j)hi=j;else if(k>=i)lo=i;else return;
             }
         }
-        static void Split(Point* p,int n,int depth,CancellationToken stop){
+        static void Split(Point* p,int n,int depth,CancellationToken stop,int threads,bool low){
             if(depth==0)return;
             stop.ThrowIfCancellationRequested();
             int mid=n/2;Select(p,n,mid,Widest(p,n,true));
-            if(n>100000){
-                var left=Task.Run(()=>Split(p,mid,depth-1,stop));
-                Split(p+mid,n-mid,depth-1,stop);
+            if(n>100000&&threads>1){
+                var left=Task.Run(()=>Yielding(low,()=>Split(p,mid,depth-1,stop,threads/2,low)));
+                Split(p+mid,n-mid,depth-1,stop,threads-threads/2,low);
                 left.GetAwaiter().GetResult();
-            }else{Split(p,mid,depth-1,stop);Split(p+mid,n-mid,depth-1,stop);}
+            }else{Split(p,mid,depth-1,stop,1,low);Split(p+mid,n-mid,depth-1,stop,1,low);}
         }
         // Neighbours in space become neighbours in the list, down to groups of eight.
         internal static void Order(Point* p,int n){
@@ -187,7 +197,7 @@ namespace RigsV6.Convert
 
         sealed class Work
         {
-            internal SplatSource src;internal Point* points;internal int n,rest;internal float scale;
+            internal SplatSource src;internal Point* points;internal int n,rest,threads;internal bool low;internal float scale;
             internal CancellationToken stop;internal Action<string,float> report;internal string dest,payload;
             float shift;
             int Width=>SplatSource.Fixed+rest;
@@ -248,7 +258,7 @@ namespace RigsV6.Convert
             float[] Tier(float[] rows,int count,int k){
                 if(k==count)return rows;
                 int runs=(count+3999)/4000;var o=new float[(long)k*Width];int done=0;
-                Run(runs,stop,j=>{
+                Run(runs,stop,threads,low,j=>{
                     int a=(int)((long)j*count/runs),b=(int)((j+1L)*count/runs),c=(int)((long)j*k/runs),d=(int)((j+1L)*k/runs);
                     var part=new float[(b-a)*Width];Buffer.BlockCopy(rows,a*Width*4,part,0,part.Length*4);
                     Buffer.BlockCopy(Reduce(part,b-a,d-c),0,o,c*Width*4,(d-c)*Width*4);
@@ -266,7 +276,7 @@ namespace RigsV6.Convert
                 var tiers=new[]{Tier(Rows(0,n),n,counts[0]),null};
                 if(n>Base)tiers[1]=Tier(tiers[0],counts[0],Base);
                 var blocks=new byte[counts.Count][];
-                Run(counts.Count,stop,t=>{
+                Run(counts.Count,stop,threads,low,t=>{
                     int k=counts[t];var rows=tiers[t];
                     var rec=Records(rows,k);int s=Stride(rest);
                     var lead=new byte[32*((k+63)/64)];
@@ -294,7 +304,7 @@ namespace RigsV6.Convert
                 if(n/cells>8000)throw new InvalidDataException("This scan has too many splats for one archive.");
                 report("Splitting into cells",0);
                 var (center,radius)=Extent();
-                Split(points,n,depth,stop);
+                Split(points,n,depth,stop,threads,low);
                 var cuts=new int[cells+1];
                 void Cut(int lo,int hi,int first,int count){
                     if(count==1){cuts[first]=lo;return;}
@@ -313,7 +323,7 @@ namespace RigsV6.Convert
                     int batch=Math.Max(32,Environment.ProcessorCount*4);var fine=new byte[batch][];
                     for(int first=0;first<cells;first+=batch){
                         int end=Math.Min(cells,first+batch);
-                        Run(end-first,stop,j=>{
+                        Run(end-first,stop,threads,low,j=>{
                             int i=first+j,count=cuts[i+1]-cuts[i];
                             Order(points+cuts[i],count);
                             var rows=Rows(cuts[i],count);

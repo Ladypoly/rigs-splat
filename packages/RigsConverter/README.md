@@ -6,7 +6,7 @@ A Unity Editor plugin that turns Gaussian splat files into `.rigs` archives. It 
 
 In **Window → Package Manager → +**, choose one of these:
 
-- **Install package from tarball** and pick `com.sidequest.rigs.converter-1.2.0.tgz`. This one also contains Node.js for Windows.
+- **Install package from tarball** and pick `com.sidequest.rigs.converter-1.3.0.tgz`. This one also contains Node.js for Windows.
 - **Install package from disk** and pick `package.json` in this folder.
 - **Install package from git URL** with `https://github.com/SideQuestVR/rigs-splat.git?path=/packages/RigsConverter#main`. The repository is private, so Git on this PC needs access to it.
 
@@ -26,6 +26,10 @@ A file that fails or is cancelled does not stop the others. Converting the same 
 | Sharpen option | NVIDIA GPU, Python with PyTorch, Numba and `diff_gaussian_rasterization` | Found on the PC. Each candidate draws a test splat first, and the first that works is used. The rasterizer is licensed for non-commercial research only. |
 
 The search covers `PATH`, python.org installs, conda and virtual environments, nvm, Volta and fnm, plus the folders around the project. **Options** shows what was found, and a path typed there replaces it.
+
+Conversions leave room for other programs. They use half of the processor threads at low priority, and Sharpen pauses between steps and leaves part of the graphics memory free. **Use full speed** under Options turns this off. The result is the same for a normal conversion. From a script, set `fullSpeed = true`.
+
+Sharpen never uses more graphics memory than is free. A scan that does not fit is still converted, and the list says that it was not sharpened.
 
 Options apply to the files you add afterwards. Archives can be several gigabytes, so keep `Assets/RIGS` out of version control.
 
