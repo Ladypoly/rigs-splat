@@ -200,7 +200,7 @@ namespace RigsV6
                 if(!clip.IsStatic)cmd.SetBufferData(pose,clip.poses[r.frame]);
                 cmd.SetBufferData(box,clip.bounds[r.frame]);previous=r.frame;
             }
-            int limit=clip.mint!=null?capacity:Mathf.Clamp(r.limit,25000,capacity);
+            int limit=clip.mint!=null?Math.Min(clip.mint.Visible,capacity):Mathf.Clamp(r.limit,25000,capacity);
             if(clip.spatial?.Adaptive==true)limit=capacity;
             else if(Motion)limit=Math.Min(capacity,Math.Max(limit,Math.Min(limit+4096,clip.spatial.Selected)));
             int blocks=(limit+127)/128;

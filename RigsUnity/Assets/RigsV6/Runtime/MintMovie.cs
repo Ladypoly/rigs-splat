@@ -17,6 +17,8 @@ namespace RigsV6
         byte[] staged,spare;
         int stagedId=-1,stagedWords,front=-1,target;
         internal readonly int Budget,MaxWords;
+        // Draw fewer than the loaded rows. Any prefix is usable, so this can change every frame.
+        internal int Visible=int.MaxValue;
         internal int Time{get;private set;}
         internal ComputeBuffer Front=>front<0?null:buffers[front];
         internal long Bytes=>2L*MaxWords*4;

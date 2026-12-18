@@ -33,7 +33,7 @@ namespace RigsV6
         static readonly string[] Delays={"","","20 ms  +/- 6 ms","60 ms  +/- 20 ms","120 ms  +/- 45 ms"};
         int link,fidelity;
         static readonly string[] Quality={"Adaptive  750","High  1008","Ultra  1296"};
-        static readonly string[] MovieQuality={"62k splats","100k splats","150k splats"};
+        static readonly string[] MovieQuality={"Auto","100k splats","150k splats"};
         // Where the detailed splats go. The total stays the same.
         internal static readonly string[] Priorities={"Balanced","Range   far","FOV   wide"};
         static readonly string[] PriorityHints={"Balanced: close surfaces and view center first.","Range: detail reaches further, close is softer.","FOV: detail fills the edges, center is softer."};
@@ -125,7 +125,7 @@ namespace RigsV6
                 Quad(-382,h-half,382,h+half,i==line?Mint:new Color32(23,51,61,255));
                 var color=i==line?Ink:White;
                 Write(Fields[i],-354,h,32,color);
-                string value=i==0?(custom==null?Names[sceneIndex]:DisplayName(custom)):i==1?Links[link]:i==3?(choice==16?MovieQuality[fidelity]:choice==3?"Animation":choice==5?"Static":Quality[fidelity]):i==4?(choice>=18?Priorities[priority]:"Spatial scans only"):Scale.ToString("0.##")+"x";
+                string value=i==0?(custom==null?Names[sceneIndex]:DisplayName(custom)):i==1?Links[link]:i==3?(choice==16?MovieQuality[fidelity]:choice==3?"Auto":choice==5?"Static":Quality[fidelity]):i==4?(choice>=18?Priorities[priority]:"Spatial scans only"):Scale.ToString("0.##")+"x";
                 Quad(-174,h-half,-86,h+half,hover==i*2?HausPointer.Amber:new Color32(38,78,87,255));
                 Quad(294,h-half,382,h+half,hover==i*2+1?HausPointer.Amber:new Color32(38,78,87,255));
                 Write("<",-142,h,43,hover==i*2?Ink:White);
@@ -133,7 +133,7 @@ namespace RigsV6
                 Write(value,-55,h,32,color);
             }
             string description=p.Failed?"Load failed. Check source and apply to retry.":link>1?"PC simulation   /   "+Delays[link]:!p.Ready?"Loading splats...":
-                (p.Streaming?"Streaming":"On headset")+"    /    "+(p.UserScene!=null?DisplayName(p.UserScene):Index(p.Test)<0?"Benchmark":Names[Index(p.Test)])+"    /    "+p.visibleBudget/1000+"k";
+                (p.Streaming?"Streaming":"On headset")+"    /    "+(p.UserScene!=null?DisplayName(p.UserScene):Index(p.Test)<0?"Benchmark":Names[Index(p.Test)])+"    /    "+(p.auto!=null?(int)p.auto.Splats:p.gpu?.clip.mint?.Budget??p.visibleBudget)/1000+"k";
             if(fidelity>0&&choice>=18&&!p.Failed)description="62.5k target   /   May fall below 40 fps";
             if(fidelity>0&&choice==16&&!p.Failed)description="More splats and pixels   /   Lower frame rate";
             if(line==4&&choice>=18&&!p.Failed)description=PriorityHints[priority];

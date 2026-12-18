@@ -36,7 +36,11 @@ namespace RigsV6
         internal MotionTrial trial;
         internal int Fidelity;
         // A PC draws every splat of a curve-coded movie. Mobile reads a prefix of each segment.
-        int MovieSplats=>!Application.isMobilePlatform?int.MaxValue:Fidelity==2?150000:Fidelity==1?100000:62500;
+        int MovieSplats=>!Application.isMobilePlatform?int.MaxValue:Fidelity==2?150000:Fidelity==1?100000:AutoQuality.MaxSplats;
+        // Animated clips adjust themselves on the headset. Scans use HausResolution.
+        internal AutoQuality auto;
+        UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset scaled;
+        float normalScale;
         DetailPriority priority;
         // Applies to the open scan without a reload. Other clip types ignore it.
         internal DetailPriority Priority{
@@ -250,6 +254,7 @@ namespace RigsV6
                     gpu=new RigsGpu(d,selection,splatShader,d.spatial?.Capacity??(d.dense?200000:50000),network.Slots);
                     if(compact)gpu.Compact();
                     if(UserScene!=null)Debug.Log("RIGS user scene ready "+System.IO.Path.GetFileName(UserScene));
+                    if((Movie||Tree)&&UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset shared){scaled=shared;normalScale=shared.renderScale;}
                     if(Movie&&UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset moviePipeline)moviePipeline.renderScale=d.mint==null?.52f:!Application.isMobilePlatform?1f:Fidelity==2?.9f:Fidelity==1?.7f:.52f;
                     if((choice==2||choice==5||choice==6)&&UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset urp)
                         urp.renderScale=.42f;
@@ -260,6 +265,7 @@ namespace RigsV6
                     if(comparison!=null)trial=new MotionTrial(comparison);
                     if(haus&&compact&&!benchmarking&&hausMode!="low"&&d.spatial!=null)
                         resolution=new HausResolution(this,hausMode!="walk"&&hausMode!="pace",hausMode=="pace");
+                    if(Application.isMobilePlatform&&haus&&!benchmarking&&(Tree||Movie&&Fidelity==0))auto=new AutoQuality(this,Tree);
                     if(!benchmarking){
 #if UNITY_ANDROID && !UNITY_EDITOR
                         if(Residency||Movie)StartCoroutine(StartStereo(gpu));
@@ -271,7 +277,7 @@ namespace RigsV6
                     if(comparison!=null)StartCoroutine(QuestComparison.Capture(this,comparison,SceneLibrary.FileFor(choice)));
                     Debug.Log($"RIGS stream ready initial={network.InitialBytes} gpu={gpu.BufferBytes} slots={network.Slots} local={network.Source.Local} http={network.Source.Requests}");
                 }
-                resolution?.Update();
+                resolution?.Update();auto?.Update();
                 if(Residency&&gpu.clip.spatial!=null)visibleBudget=Math.Max(50000,gpu.clip.spatial.TierBudget);
                 network.Upload(gpu);
                 if(SystemInfo.supportsAsyncGPUReadback)network.Feedback(gpu);
@@ -297,7 +303,7 @@ namespace RigsV6
                 else stable=0;
                 if(Time.timeSinceLevelLoad>12f&&UnityEngine.XR.XRSettings.isDeviceActive)break;
             }
-            if(Fine){
+            if(Fine||auto!=null){
                 bool cpu=XrPerformanceSettingsFeature.SetPerformanceLevelHint(PerformanceDomain.Cpu,PerformanceLevelHint.SustainedHigh);
                 bool graphics=XrPerformanceSettingsFeature.SetPerformanceLevelHint(PerformanceDomain.Gpu,PerformanceLevelHint.SustainedHigh);
                 Debug.Log($"RIGS sustained performance cpu={cpu} gpu={graphics}");
@@ -308,7 +314,9 @@ namespace RigsV6
 #endif
         void OnDisable()
         {
-            trial=null;resolution?.Dispose();resolution=null;
+            trial=null;resolution?.Dispose();resolution=null;auto=null;
+            if(scaled)scaled.renderScale=normalScale;
+            scaled=null;
             generation++;
             Active.Remove(this);
             network?.Dispose();network=null;
