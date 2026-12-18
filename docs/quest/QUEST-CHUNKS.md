@@ -1,8 +1,8 @@
 # Faster loading and unloading of chunks
 
-While walking through Church, sharp detail arrived up to 4.5 seconds late. The player now loads it within 0.11 seconds on the same PC walk. The scan files are unchanged.
+While walking through Church, sharp detail arrived up to 4.5 seconds late. The player now loads it within 0.11 seconds on the same PC walk. On Quest 2 the longest backlog on the test route fell from 1.2 to 0.06 seconds at the same 71.8 fps. The scan files are unchanged.
 
-**Status:** measured on PC, player 0.1.8, 18 December 2026. The speed on Quest 2 and the look in the headset have not been checked yet.
+**Status:** player 0.1.8, measured on PC and Quest 2 on 18 December 2026. Nobody has looked at it in the headset yet.
 
 ## Causes
 
@@ -39,7 +39,27 @@ What remains of the wait until display is room in the splat budget, not loading.
 
 Three sets of quick head turns: the longest wait for loading fell from 35, 65 and 52 frames to 2, 5 and 3. Fades cut short rose from 685 to 1,374 in total. Pixels jumping by over 20 levels went from 33, 76 and 7 to 55, 34 and 0 per frame, so one set got worse and two got better.
 
-The simulated worker always keeps up with the limits. On a headset it may not, so the gain there can be smaller.
+The simulated worker always keeps up with the limits. The Quest 2 run below uses the real one.
+
+## Quest 2, Church
+
+Four automatic routes of 25 seconds with the headset lying still, in the order old, new, new, old. 750 px per eye, the same scan file. The old build is player 0.1.7.
+
+| Measure | Before | After |
+| --- | ---: | ---: |
+| Frames with chunks still to load | 25.8%, 25.8% | 12.5%, 12.2% |
+| Longest backlog without a break (frames) | 89, 89 | 4, 4 |
+| Chunks still to load, mean | 10.0, 10.0 | 2.6, 2.6 |
+| Frames per second | 71.8, 71.8 | 71.7, 71.8 |
+| Frames slower than 48 fps | 0, 0 | 2, 0 |
+| GPU time, mean (ms) | 10.42, 10.43 | 10.62, 10.47 |
+| GPU time, 95th percentile (ms) | 11.5, 11.5 | 12.1, 11.7 |
+| Splats selected, mean (cap 62,500) | 54,113 | 55,658, 56,182 |
+| Edge contrast, nine views | 72.9% | 74.7% |
+| Pixels changing by over 5 levels | 94 | 91 |
+| Pixels changing by over 20 levels | 7.6 | 7.7 |
+
+The small rise in GPU time fits the extra detail on display. The two slow frames came up in one of the two new runs only. The route has no long walk, so the walk above is PC only.
 
 ## Sharpness and other scans
 
