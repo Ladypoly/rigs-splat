@@ -14,13 +14,11 @@ const FILES = [
   'pack.mjs', 'source.mjs', 'vendor/formats.mjs', 'vendor/webp.wasm',
   'vendor/LICENSES.txt', 'README.md', 'brand/VarelaRound-Regular.ttf',
   'brand/Montserrat-Bold.woff2', 'brand/OFL.txt',
-  'brand/altspacevr-horizontal-white.svg',
 ];
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
   '.wasm': 'application/wasm',
-  '.svg': 'image/svg+xml',
   '.ttf': 'font/ttf',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
