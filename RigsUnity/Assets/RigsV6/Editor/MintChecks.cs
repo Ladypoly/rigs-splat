@@ -20,11 +20,9 @@ namespace RigsV6.Editor
                 int budget=int.Parse(part);
                 MintRender(file,folder,frame,budget);
             }
-            RigsClip.MovieBudget=int.MaxValue;
         }
         static void MintRender(string file,string folder,int frame,int budget){
-            RigsClip.MovieBudget=budget;
-            using var stream=new RigsStream("",Application.temporaryCachePath,false,0,file);
+            using var stream=new RigsStream("",Application.temporaryCachePath,false,0,file,movie:budget);
             var timer=System.Diagnostics.Stopwatch.StartNew();
             void Wait(string what){
                 if(stream.failure!=null)throw stream.failure;

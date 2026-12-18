@@ -27,7 +27,7 @@ namespace RigsV6
             return Directory.CreateDirectory(Path.Combine(Application.persistentDataPath,"RIGS")).FullName;
         }
         internal static string FileFor(int id){
-            string name=RigsPlayer.Files[id],path=Path.Combine(Folder,name);
+            string name=RigsTestHarness.Files[id],path=Path.Combine(Folder,name);
             if(File.Exists(Full(path)))return Full(path);
             return File.Exists(path)?path:Path.Combine(Application.persistentDataPath,name);
         }
@@ -41,7 +41,7 @@ namespace RigsV6
                 foreach(var path in Directory.EnumerateFiles(directory)){
                     if(!path.EndsWith(".rigs",StringComparison.OrdinalIgnoreCase))continue;
                     string leaf=Path.GetFileName(path);
-                    if(leaf.StartsWith(".")||Array.Exists(HausMenu.Scenes,id=>leaf==RigsPlayer.Files[id]||leaf==Full(RigsPlayer.Files[id])))continue;
+                    if(leaf.StartsWith(".")||Array.Exists(HausMenu.Scenes,id=>leaf==RigsTestHarness.Files[id]||leaf==Full(RigsTestHarness.Files[id])))continue;
                     paths.Add(path);
                 }
             }catch(Exception e){Debug.LogWarning("RIGS folder read failed "+e.Message);}
@@ -59,7 +59,7 @@ namespace RigsV6
                 reader.ReadUInt32();
                 var h=JsonUtility.FromJson<Profile>(System.Text.Encoding.UTF8.GetString(reader.ReadBytes(size)));
                 switch(h.profile){
-                    case "spatial-gs-1":return RigsPlayer.LionessFlow;
+                    case "spatial-gs-1":return RigsTestHarness.LionessFlow;
                     case "static-gs-1":return 5;
                     case "frame-gs-1":case "mint-gs-1":return 16;
                     case null:case "":return 3;

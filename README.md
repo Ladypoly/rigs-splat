@@ -2,7 +2,7 @@
 
 A Unity renderer and capture toolkit for animated Gaussian splats and large static scans. RIGS v6 streams geometry in pages so a scene can hold millions of splats while each frame draws a smaller selection.
 
-[Unity runtime](RigsUnity/Assets/RigsV6/Runtime) · [Quest 2 comparison](QUEST-SILK-DEVICE.md) · [Range and FOV detail](QUEST-PRIORITY.md) · [Silk vs Flow on PC](QUEST-SILK.md) · [Church Flow results](QUEST-FLOW.md) · [Church Detail results](QUEST-DETAIL.md) · [Church Steady results](QUEST-STEADY.md) · [Static converter](gs_import/convert.py) · [Animated v6](RIGS6.md) · [v4 Adaptive](RIGS4-ADAPTIVE.md)
+[Unity player package](RigsPlayer/README.md) · [Quest 2 comparison](QUEST-SILK-DEVICE.md) · [Range and FOV detail](QUEST-PRIORITY.md) · [Silk vs Flow on PC](QUEST-SILK.md) · [Church Flow results](QUEST-FLOW.md) · [Church Detail results](QUEST-DETAIL.md) · [Church Steady results](QUEST-STEADY.md) · [Static converter](gs_import/convert.py) · [Animated v6](RIGS6.md) · [v4 Adaptive](RIGS4-ADAPTIVE.md)
 
 ## Run a scene on PC
 
@@ -98,8 +98,8 @@ The simulator's Church scene requires a **spatial** archive. The courtyard gener
 
 | Area | Entry points |
 | --- | --- |
-| Stereo rendering | [GPU selection](RigsUnity/Assets/RigsV6/Runtime/Select.compute), [draw commands](RigsUnity/Assets/RigsV6/Runtime/RigsGpu.cs), [splat shader](RigsUnity/Assets/RigsV6/Runtime/Splat.shader) |
-| Streaming | [Local and HTTP range reads](RigsUnity/Assets/RigsV6/Runtime/RangeSource.cs), [page cache and LOD](RigsUnity/Assets/RigsV6/Runtime/SpatialCache.cs), [server](spatial_server.py) |
+| Stereo rendering | [GPU selection](RigsPlayer/Runtime/Shaders/Select.compute), [draw commands](RigsPlayer/Runtime/RigsGpu.cs), [splat shader](RigsPlayer/Runtime/Shaders/Splat.shader) |
+| Streaming | [Local and HTTP range reads](RigsPlayer/Runtime/RangeSource.cs), [page cache and LOD](RigsPlayer/Runtime/SpatialCache.cs), [server](spatial_server.py) |
 | Camera rigs | [Blender add-on](rig_capture.py), [Unity capture](Unity/SplatRig.cs), [recorded video](RECORDED-CAPTURE.md) |
 | Animation | [Persistent tracking](TRACKING.md), [temporal compression](RIGS4.md), [anisotropic fitting](RIGS5.md), [hierarchy](RIGS6.md) |
 | Tests | [Unity checks](RigsUnity/Assets/RigsV6/Editor), [format fixtures](gs_import/fixtures.py), [Python and browser checks](tests) |

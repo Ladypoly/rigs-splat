@@ -15,7 +15,7 @@ namespace RigsV6.Editor
             Require(SceneLibrary.Preset("../outputs/Formats/haus.rigs")==5,"Static user scan");
             Require(SceneLibrary.Preset("../outputs/MMA/mma.rigs")==16,"User animation");
             Require(SceneLibrary.Preset("../outputs/V6/Perch-v6.rigs")==3,"User tree");
-            Require(SceneLibrary.Preset("../outputs/Spatial/Haus-Spatial.rigs")==RigsPlayer.LionessFlow,"User spatial scan");
+            Require(SceneLibrary.Preset("../outputs/Spatial/Haus-Spatial.rigs")==RigsTestHarness.LionessFlow,"User spatial scan");
             Require(HausMenu.Scenes.Length==5&&HausMenu.Names.Length==5&&QuestPreview.Files.Length==5,"Scene menu");
             const string dir="../outputs/FlowPC/Menu/";
             Directory.CreateDirectory(dir);
@@ -31,7 +31,7 @@ namespace RigsV6.Editor
                     int index=i%5;
                     if(i!=0)preview.Load((QuestPreview.Test)index);
                     int id=HausMenu.Scenes[index];
-                    Require(string.Equals(Path.GetFileName(QuestPreview.Files[index]),RigsPlayer.Files[id],System.StringComparison.OrdinalIgnoreCase),"Device file mapping");
+                    Require(string.Equals(Path.GetFileName(QuestPreview.Files[index]),RigsTestHarness.Files[id],System.StringComparison.OrdinalIgnoreCase),"Device file mapping");
                     for(int step=0,n=0;n<128;step++){
                         preview.Render(1f/72);
                         Require(preview.Failure==null&&step<5000,preview.scene+" load "+preview.Failure);

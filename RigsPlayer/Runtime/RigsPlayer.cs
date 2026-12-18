@@ -1,0 +1,299 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using UnityEngine.Serialization;
+using UnityEngine.XR;
+#if RIGS_OPENXR && UNITY_ANDROID && !UNITY_EDITOR
+using UnityEngine.XR.OpenXR.Features.Extensions.PerformanceSettings;
+#endif
+
+namespace RigsV6
+{
+    /// <summary>How many splats a clip may draw.</summary>
+    public enum RigsQuality
+    {
+        /// <summary>The player decides from the clip, the platform and the measured frame rate.</summary>
+        Auto,
+        /// <summary>Use <see cref="RigsPlayer.VisibleBudget"/>.</summary>
+        Fixed
+    }
+
+    /// <summary>Opens, streams and plays one .rigs archive. Needs the RIGS renderer feature on the active URP renderer.</summary>
+    [AddComponentMenu("RIGS/RIGS Player")]
+    [DisallowMultipleComponent]
+    public sealed class RigsPlayer : MonoBehaviour
+    {
+        internal const int MinBudget=25000,MaxBudget=400000;
+
+        [Tooltip("Embedded archive. Leave empty to use Source.")]
+        [SerializeField] internal TextAsset clip;
+        [Tooltip("File path, or an HTTPS address of a server with range requests.")]
+        [SerializeField,FormerlySerializedAs("streamUrl")] internal string source;
+        [Tooltip("Play animated clips as soon as they open.")]
+        [SerializeField] bool playing=true;
+        [SerializeField] bool loop=true;
+        [SerializeField,Range(0,3)] float speed=1;
+        [Tooltip("Auto follows the platform and frame rate. Fixed uses the visible budget.")]
+        [SerializeField] RigsQuality quality;
+        [Tooltip("Splats to draw with Fixed quality.")]
+        [SerializeField,Range(MinBudget,MaxBudget)] int visibleBudget=50000;
+        [Tooltip("Where spatial scans spend their detail.")]
+        [SerializeField] DetailPriority detailPriority;
+        [Tooltip("On a headset, lower the URP render scale while a clip is open.")]
+        [SerializeField] bool adaptiveResolution=true;
+        [Tooltip("Use the finest records of surface clips and small scans on desktop. Mobile always uses the mobile level.")]
+        [SerializeField] bool loadFineDetail=true;
+        [Tooltip("Detail pages kept on the GPU for surface clips.")]
+        [SerializeField,Range(1,160)] int detailSlots=160;
+
+        /// <summary>Raised when a clip is open, also after a setting reopened it.</summary>
+        public event Action Loaded;
+        /// <summary>Raised when a clip cannot be opened or a stream breaks. The clip is closed.</summary>
+        public event Action<Exception> Failed;
+
+        /// <summary>True while a clip is open.</summary>
+        public bool Ready=>gpu!=null;
+        /// <summary>True while time advances. Still scans ignore it.</summary>
+        public bool Playing=>playing;
+        /// <summary>The frame on screen. Use <see cref="Seek"/> to change it.</summary>
+        public int Frame=>network?.Current??0;
+        public int FrameCount=>gpu?.clip.info.frames??0;
+        public float FramesPerSecond=>gpu?.clip.info.fps??0;
+        /// <summary>World-space box around the clip. Stray splats far outside a scan are left out.</summary>
+        public Bounds Bounds{
+            get{
+                if(gpu==null)return new Bounds(transform.position,Vector3.zero);
+                var m=RigsGpu.Model(gpu.clip,transform.localToWorldMatrix);
+                float r=2*gpu.clip.info.radius;
+                Vector3 size=default;
+                for(int i=0;i<3;i++)size[i]=r*(Mathf.Abs(m[i,0])+Mathf.Abs(m[i,1])+Mathf.Abs(m[i,2]));
+                return new Bounds(m.MultiplyPoint3x4(gpu.clip.Center),size);
+            }
+        }
+        /// <summary>Detail pages on the GPU.</summary>
+        public int ResidentPages=>gpu?.clip.spatial?.Resident??network?.Resident??0;
+        /// <summary>Bytes downloaded for this clip. Zero for local files and embedded clips.</summary>
+        public long NetworkBytes=>network?.Source?.Local==false?network.Source.Bytes:0;
+
+        /// <summary>Playback rate, 0 to 3.</summary>
+        public float Speed{get=>speed;set=>speed=Mathf.Clamp(value,0,3);}
+        public bool Loop{get=>loop;set=>loop=value;}
+        public RigsQuality Quality{get=>quality;set=>quality=value;}
+        /// <summary>Splats to draw with <see cref="RigsQuality.Fixed"/>, 25,000 to 400,000. Each clip type has its own limits.
+        /// On mobile, a movie reopens when this rises above what it loaded.</summary>
+        public int VisibleBudget{get=>visibleBudget;set=>visibleBudget=Mathf.Clamp(value,MinBudget,MaxBudget);}
+        /// <summary>Where spatial scans spend their detail. Other clips ignore it.</summary>
+        public DetailPriority DetailPriority{get=>detailPriority;set=>detailPriority=value;}
+        /// <summary>Lets the player lower the URP render scale on mobile while a clip is open. This affects the whole view.</summary>
+        public bool AdaptiveResolution{get=>adaptiveResolution;set=>adaptiveResolution=value;}
+        /// <summary>Finest records of surface clips and small scans, desktop only. Changing it reopens those clips.</summary>
+        public bool LoadFineDetail{get=>loadFineDetail;set=>loadFineDetail=value;}
+        /// <summary>Detail pages kept on the GPU for surface clips, 1 to 160. Changing it reopens those clips.</summary>
+        public int DetailSlots{get=>detailSlots;set=>detailSlots=Mathf.Clamp(value,1,160);}
+
+        /// <summary>Opens an archive embedded in the project as a .bytes file.</summary>
+        public void Load(TextAsset archive){
+            if(!archive)throw new ArgumentNullException(nameof(archive));
+            clip=archive;source=null;Restart();
+        }
+        /// <summary>Opens a file path, an HTTPS address, or an HTTP address on this device.</summary>
+        public void Load(string pathOrUrl){
+            if(string.IsNullOrWhiteSpace(pathOrUrl))throw new ArgumentException("Give a file path or an address",nameof(pathOrUrl));
+            clip=null;source=pathOrUrl.Trim();Restart();
+        }
+        void Restart(){if(isActiveAndEnabled)Open(0);else frame=0;}
+        /// <summary>Closes the clip and frees its memory.</summary>
+        public void Unload(){clip=null;source=null;frame=0;Release();}
+        /// <summary>Starts or resumes. A clip that stopped at its end starts over.</summary>
+        public void Play(){
+            if(!loop&&Ready&&frame>=FrameCount-1)frame=0;
+            playing=true;
+        }
+        public void Pause()=>playing=false;
+        /// <summary>Goes to a frame. A streamed clip keeps its last picture until that frame has arrived.</summary>
+        public void Seek(int target){
+            frame=Mathf.Max(0,target);clock=0;
+            if(Ready)frame=Math.Min(frame,FrameCount-1);
+        }
+
+        internal RigsStream network;
+        internal RigsGpu gpu;
+        internal AutoQuality auto;
+        AdaptiveResolution resolution;
+        internal static readonly List<RigsPlayer> Active=new List<RigsPlayer>();
+        int frame,openSlots;
+        double clock;
+        bool openFine;
+        (RigsQuality,bool,int) applied;
+
+        // Hooks for the RigsUnity test app. The defaults are what the package ships.
+        internal int Simulation; // delays network ranges
+        internal bool FullCache=true;
+        internal Action<SpatialCache> SpatialSetup=DefaultSpatial;
+        internal Action<RigsGpu> GpuSetup=DefaultGpu;
+        internal Func<RigsGpu,Matrix4x4,Matrix4x4,int,Matrix4x4,Matrix4x4> PoseOverride;
+        bool held;
+        // A held player decodes and fills its buffers, but the renderer feature skips it.
+        internal bool Held{get=>held;set{held=value;if(held)Active.Remove(this);}}
+
+        internal static void DefaultSpatial(SpatialCache pages){pages.EnableResidency();pages.EnableFlow();}
+        internal static void DefaultGpu(RigsGpu gpu){
+            // Movies and scans use the compact footprint. Surface clips keep their full one.
+            if(gpu.clip.IsStatic)gpu.Compact();
+            gpu.SetMotion(true);gpu.Focus(true);
+        }
+        // Splat limit for the next draw. Spatial scans report their own current target.
+        internal int Limit=>gpu==null?visibleBudget:gpu.clip.spatial?.Adaptive==true?Math.Max(50000,gpu.clip.spatial.TierBudget):
+            quality==RigsQuality.Fixed?visibleBudget:gpu.capacity;
+        bool Fine=>loadFineDetail&&!Application.isMobilePlatform;
+        int MovieBudget=>quality==RigsQuality.Fixed?visibleBudget:Application.isMobilePlatform?AutoQuality.MaxSplats:int.MaxValue;
+
+        void OnEnable(){if(clip||!string.IsNullOrWhiteSpace(source))Open(frame);}
+        void OnDisable(){if(Ready)frame=Frame;Release();}
+
+        void Open(int start){
+            Release();
+            frame=start;clock=0;openFine=Fine;openSlots=detailSlots;
+            try{
+                string url=null,path=null;byte[] bytes=null;
+                if(clip)bytes=clip.bytes;
+                else if(source.StartsWith("file:",StringComparison.OrdinalIgnoreCase))path=new Uri(source).LocalPath;
+                else if(source.Contains("://"))url=source;
+                else path=Path.GetFullPath(source);
+                network=new RigsStream(url,Application.temporaryCachePath,openFine,openSlots,path,Simulation,bytes,MovieBudget,FullCache);
+            }catch(Exception e){Fail(e);}
+        }
+        // Settings that change what was loaded.
+        bool Stale(){
+            var d=gpu.clip;
+            if(d.mint!=null)return d.mint.Budget<Math.Min(d.info.count,MovieBudget);
+            if(d.Movie||d.spatial!=null)return false;
+            if(d.IsStatic)return Fine!=openFine&&d.info.counts.Length>1;
+            return Fine!=openFine||openFine&&detailSlots!=openSlots;
+        }
+        void Begin(){
+            var d=network.clip;
+            if(d.spatial!=null)SpatialSetup(d.spatial);
+            var shaders=RigsShaders.Shared;
+            gpu=new RigsGpu(d,shaders.select,shaders.splat,d.spatial?.Capacity??(d.dense?200000:50000),network.Slots);
+            GpuSetup(gpu);
+            frame=Mathf.Clamp(frame,0,FrameCount-1);
+            Control();
+            if(!held){
+#if UNITY_ANDROID && !UNITY_EDITOR
+                StartCoroutine(ShowWhenSteady(gpu));
+#else
+                Active.Add(this);
+#endif
+            }
+#if RIGS_DEBUG
+            Debug.Log($"RIGS stream ready initial={network.InitialBytes} gpu={gpu.BufferBytes} slots={network.Slots} local={network.Source.Local} http={network.Source.Requests}");
+#endif
+        }
+        // Pick the controllers for this clip and the current settings.
+        void Control(){
+            StopControl();
+            applied=(quality,adaptiveResolution,visibleBudget);
+            if(held)return;
+            var d=gpu.clip;
+            bool mobile=Application.isMobilePlatform,scale=mobile&&adaptiveResolution,still=d.IsStatic&&!d.Movie;
+            if(d.spatial?.Adaptive==true)resolution=new AdaptiveResolution(this,scale);
+            else if(still){if(scale&&d.spatial==null)PipelineScale.Claim(this,.42f);}
+            else{
+                var steps=AutoQuality.Build(d.Movie,d.mint!=null&&quality==RigsQuality.Auto,scale,visibleBudget,out int start);
+                if(mobile&&steps.Length>1)auto=new AutoQuality(this,steps,start,scale);
+                else if(d.mint!=null)d.mint.Visible=quality==RigsQuality.Fixed?visibleBudget:int.MaxValue;
+            }
+        }
+        void StopControl(){resolution?.Dispose();resolution=null;auto=null;PipelineScale.Release(this);}
+        void Fail(Exception e){
+            Release();
+            Debug.LogException(e,this);
+            Failed?.Invoke(e);
+        }
+        void Update(){
+            if(network==null)return;
+            if(network.failure!=null){Fail(network.failure);return;}
+            if(!network.ready)return;
+            if(gpu==null){
+                try{Begin();}catch(Exception e){Fail(e);return;}
+                Loaded?.Invoke();
+                // A handler may have closed or replaced the clip.
+                if(gpu==null)return;
+            }
+            if(Stale()){Open(frame);return;}
+            if(applied!=(quality,adaptiveResolution,visibleBudget))Control();
+            var pages=gpu.clip.spatial;
+            if(pages!=null){
+                if(pages.Flow)pages.Priority=detailPriority;
+                pages.FixedBudget=quality==RigsQuality.Fixed?visibleBudget:0;
+            }
+            resolution?.Update();auto?.Update();
+            network.Upload(gpu);
+            if(SystemInfo.supportsAsyncGPUReadback)network.Feedback(gpu);
+            if(!network.Show(frame)||!playing||FrameCount<2)return;
+            clock+=Time.deltaTime*FramesPerSecond*speed;
+            int advance=(int)clock;clock-=advance;
+            if(advance==0)return;
+            // Only segmented movies can skip. The others decode every frame.
+            int next=frame+(gpu.clip.mint!=null?advance:1);
+            if(next>=FrameCount&&!loop){next=FrameCount-1;playing=false;clock=0;}
+            frame=next%FrameCount;
+            network.Show(frame);
+        }
+#if UNITY_ANDROID && !UNITY_EDITOR
+        System.Collections.IEnumerator ShowWhenSteady(RigsGpu expected){
+            var displays=new List<XRDisplaySubsystem>();
+            SubsystemManager.GetSubsystems(displays);
+            // Wait out swapchain creation and the initial URP render-scale change.
+            int stable=0;
+            while(displays.Count>0&&stable<120){
+                yield return null;
+                if(gpu!=expected||!isActiveAndEnabled)yield break;
+                SubsystemManager.GetSubsystems(displays);
+                bool running=displays.Exists(x=>x.running);
+                if(running&&Time.unscaledDeltaTime<.04f)stable++;
+                else stable=0;
+                if(Time.timeSinceLevelLoad>12f&&running)break;
+            }
+#if RIGS_OPENXR
+            if(displays.Count>0){
+                bool cpu=XrPerformanceSettingsFeature.SetPerformanceLevelHint(PerformanceDomain.Cpu,PerformanceLevelHint.SustainedHigh);
+                bool graphics=XrPerformanceSettingsFeature.SetPerformanceLevelHint(PerformanceDomain.Gpu,PerformanceLevelHint.SustainedHigh);
+#if RIGS_DEBUG
+                Debug.Log($"RIGS sustained performance cpu={cpu} gpu={graphics}");
+#endif
+            }
+#endif
+#if RIGS_DEBUG
+            Debug.Log("RIGS stereo ready");
+#endif
+            if(!held)Active.Add(this);
+        }
+#if RIGS_DEBUG
+        float last;
+        int ticks,changes,prev=-1;
+        void LateUpdate(){
+            // Do not queue readback while the first indirect buffers are being populated.
+            if(!Ready||held||gpu.Passes<16)return;
+            ticks++;
+            if(prev!=Frame){changes++;prev=Frame;}
+            float now=Time.realtimeSinceStartup;
+            if(now-last<2)return;
+            Debug.Log($"RIGS sample mode=stream xr={gpu.SinglePass} api={SystemInfo.graphicsDeviceType} begin={RigsFeature.Began} passes={gpu.Passes} single={gpu.SinglePass} multi={SystemInfo.supportsMultiview} eye={gpu.EyeWidth} budget={Limit} ndc={gpu.Ndc} cam={Camera.allCamerasCount} rendered={Time.renderedFrameCount} fps={ticks/(now-last):F1} poses={changes/(now-last):F1} frame={Frame} pages={ResidentPages} originals={gpu.clip.spatial?.Original} missing={gpu.clip.spatial?.Missing} bytes={NetworkBytes} hits={network?.Source.Hits} cpu={network?.PeakBytes} gpu={gpu.BufferBytes} alloc={UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()}");
+            last=now;ticks=changes=0;
+            if(SystemInfo.supportsAsyncGPUReadback)UnityEngine.Rendering.AsyncGPUReadback.Request(gpu.args,r=>{
+                if(!r.hasError)Debug.Log("RIGS instances="+r.GetData<uint>()[1]+" vertices="+r.GetData<uint>()[0]);
+            });
+        }
+#endif
+#endif
+        void Release(){
+            if(gpu!=null)StopControl();
+            Active.Remove(this);
+            network?.Dispose();network=null;
+            gpu?.Dispose();gpu=null;
+        }
+    }
+}

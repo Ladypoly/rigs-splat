@@ -21,6 +21,8 @@ The sample starts at 50k. For a desktop close-up press 4 and move in. The render
 
 ## Use it in another URP project
 
+> The player is now a package, and its [README](RigsPlayer/README.md) has the current steps. The steps below describe the first version.
+
 1. Copy the `Assets/RigsV6/Runtime` folder with its Unity metadata. Use Unity 6.3 and URP 17.3 with Render Graph enabled.
 2. Add **Rigs Feature** to the Universal Renderer Data used by the camera. The sample asset is `Assets/Sample/PerchRenderer.asset`.
 3. Add **Rigs Player** to a GameObject. Assign the clip, `Select.compute` and `Splat.shader` in its inspector. The sample `Perch-v6.bytes` is the unmodified binary RGS6 clip with Unity's TextAsset extension.

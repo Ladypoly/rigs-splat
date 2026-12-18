@@ -1,0 +1,86 @@
+using System;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace RigsV6.Tests
+{
+    public sealed class ResidencyTests
+    {
+        RangeSource source;
+        RigsClip clip;
+        SpatialCache pages;
+        RigsGpu gpu;
+        RenderTexture target;
+        RigsGpu.Request last;
+        int tick;
+        [SetUp] public void Open(){
+            GpuFixture.RequireCompute();
+            source=new RangeSource(TestArchives.SharedSpatial,default);
+            clip=RigsClip.Open(null,source,true);pages=clip.spatial;
+            RigsPlayer.DefaultSpatial(pages);
+            gpu=GpuFixture.Create(clip);target=GpuFixture.Target(true);tick=0;
+        }
+        [TearDown] public void Close(){
+            gpu?.Dispose();source?.Dispose();
+            if(target)GpuFixture.Release(target);
+        }
+        // The same order as the player: pages, plan, draw. A fixed clock at 72 Hz.
+        void Step(float yaw,int frames=1,Action before=null){
+            for(int i=0;i<frames;i++){
+                pages.ReplayTime=++tick/72f;
+                while(pages.DecodeNext(source)){}
+                pages.Publish(gpu);
+                before?.Invoke();
+                last=GpuFixture.View(clip,Math.Max(50000,pages.TierBudget),true,0,yaw,4);
+                pages.Observe(last);
+                GpuFixture.Draw(gpu,last,target);
+                Assert.LessOrEqual(pages.Selected,pages.Capacity);
+            }
+        }
+        [Test] public void DetailArrivesAndFillsTheBudget(){
+            Step(0,300);
+            Assert.AreEqual(62500,pages.Capacity);
+            Assert.AreEqual(62500,pages.TierBudget,"A still head gets the full budget");
+            Assert.AreEqual(0,pages.Missing);
+            Assert.Greater(pages.Loads,0);Assert.Greater(pages.Selected,50000);
+            for(int eye=0;eye<2;eye++)Assert.Greater(GpuFixture.Lit(target,eye),1000);
+        }
+        [Test] public void TurningLowersTheBudget(){
+            Step(0,200);
+            for(int i=0;i<240;i++){
+                Step(2*i);
+                Assert.That(pages.TierBudget,Is.InRange(50000,62500));
+                if(i%24!=0)continue;
+                var args=new uint[9];gpu.args.GetData(args);
+                Assert.That(args[1]/2,Is.GreaterThan(0).And.LessThanOrEqualTo(62500));
+            }
+            Assert.Less(pages.TierBudget,62500);
+            Step(478,400);
+            Assert.AreEqual(62500,pages.TierBudget);
+        }
+        [Test] public void MissedFramesLowerTheBudget(){
+            Step(0,300);
+            pages.ReportGpuPressure();
+            Step(0,10);
+            Assert.AreEqual(50000,pages.TierBudget);
+            Step(0,300);
+            Assert.AreEqual(62500,pages.TierBudget);
+        }
+        [Test] public void FixedBudgetIgnoresMotionAndLoad(){
+            pages.FixedBudget=400000;
+            Step(0,100);
+            for(int i=0;i<60;i++)Step(3*i,1,pages.ReportGpuPressure);
+            Assert.AreEqual(62500,pages.TierBudget);
+            pages.FixedBudget=55000;
+            Step(0,40);
+            Assert.AreEqual(55000,pages.TierBudget);
+        }
+        [Test] public void EveryPriorityStaysWithinTheLimits(){
+            foreach(DetailPriority priority in Enum.GetValues(typeof(DetailPriority))){
+                pages.Priority=priority;
+                Step(0,200);
+                Assert.Greater(pages.Selected,50000,priority.ToString());
+            }
+        }
+    }
+}

@@ -12,7 +12,7 @@ namespace RigsV6
             if(Array.IndexOf(Environment.GetCommandLineArgs(),"-rigsTest")>=0)
                 Camera.main.gameObject.AddComponent<PcVerification>();
         }
-        RigsPlayer player;
+        RigsTestHarness player;
         RenderTexture target;
         int progress;
         double start;
@@ -40,8 +40,9 @@ namespace RigsV6
                 Debug.Log($"RIGS static selected={args[1]} capacity={player.gpu.capacity} bytes={player.NetworkBytes}");
                 Application.Quit(args[0]==6&&args[1]>0&&args[1]<=player.gpu.capacity?0:3);return;
             }
-            player.frame=(progress+62)%72;
-            if(player.network!=null&&!player.network.Show(player.frame))return;
+            int frame=(progress+62)%72;
+            player.frame=frame;
+            if(player.network!=null&&!player.network.Show(frame))return;
             if(progress==154 && player.network!=null && player.network.Slots>0 && player.ResidentPages==0){
                 if(Application.isBatchMode)GetComponent<Camera>().Render();
                 return;

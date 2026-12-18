@@ -29,7 +29,7 @@ The search covers `PATH`, python.org installs, conda and virtual environments, n
 
 Options apply to the files you add afterwards. Archives can be several gigabytes, so keep `Assets/RIGS` out of version control.
 
-A project with the RIGS player also has a **Preview** button for each finished still scan. It does this by setting `ConvertWindow.Preview`, as [ConvertPreview.cs](../RigsUnity/Assets/RigsV6/Editor/ConvertPreview.cs) does.
+A project with the RIGS player also has a **Preview** button for each finished still scan. It does this by setting `ConvertWindow.Preview`, as [ConvertPreview.cs](../RigsPlayer/Editor/ConvertPreview.cs) does.
 
 ## From a script
 

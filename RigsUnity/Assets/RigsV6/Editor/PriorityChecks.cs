@@ -198,7 +198,7 @@ namespace RigsV6.Editor
             var host=new GameObject("Priority menu");host.SetActive(false);
             GameObject panel=null;
             try{
-                var player=host.AddComponent<RigsPlayer>();
+                var player=host.AddComponent<RigsTestHarness>();
                 host.AddComponent<Camera>();
                 var viewer=host.AddComponent<PerchViewer>();viewer.player=player;
                 var menu=host.AddComponent<HausMenu>();
@@ -207,7 +207,7 @@ namespace RigsV6.Editor
                 void Call(string name,params object[] args)=>typeof(HausMenu).GetMethod(name,hidden).Invoke(menu,args);
                 using var rig=new Rig(Scans[2].file,DetailPriority.Balanced);
                 menu.Init(viewer);
-                Put(player,"choice",RigsPlayer.LionessFlow);player.Streaming=true;player.gpu=rig.gpu;
+                Put(player,"choice",RigsTestHarness.LionessFlow);player.Streaming=true;player.gpu=rig.gpu;
                 Call("Toggle",true);
                 panel=(GameObject)Field(menu,"root");
                 Require(((string[])typeof(HausMenu).GetField("Fields",BindingFlags.Static|BindingFlags.NonPublic).GetValue(null)).Length==HausPointer.Rows,"menu rows match pointer rows");

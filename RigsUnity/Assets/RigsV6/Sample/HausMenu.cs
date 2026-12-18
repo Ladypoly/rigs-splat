@@ -9,7 +9,7 @@ namespace RigsV6
     // World-space menu for Touch and bare hands, independent of the clip loader.
     internal sealed class HausMenu : MonoBehaviour
     {
-        internal static readonly int[] Scenes={RigsPlayer.ChurchFlow,RigsPlayer.HausFlow,RigsPlayer.LionessFlow,3,16};
+        internal static readonly int[] Scenes={RigsTestHarness.ChurchFlow,RigsTestHarness.HausFlow,RigsTestHarness.LionessFlow,3,16};
         internal static readonly string[] Names={"Church ruin","Haus","Lioness","Tree creature","MMA"};
         static int Index(int id)=>System.Array.IndexOf(Scenes,id);
         int sceneIndex;
@@ -40,7 +40,7 @@ namespace RigsV6
         int priority;
         static readonly float[] Scales={.1f,.25f,.5f,.75f,1f,1.25f,1.5f,2f,3f,5f,10f};
         PerchViewer viewer;
-        RigsPlayer p;
+        RigsTestHarness p;
         Font font,label;
         GameObject root;
         Mesh mesh;
@@ -286,7 +286,7 @@ namespace RigsV6
         IEnumerator Check(){
             while(!p.Ready||p.gpu.Passes<170)yield return null;
             foreach(int id in Scenes){
-                foreach(int src in id==RigsPlayer.ChurchFlow?new[]{0,1,2,3,4}:new[]{0,1}){
+                foreach(int src in id==RigsTestHarness.ChurchFlow?new[]{0,1,2,3,4}:new[]{0,1}){
                     Toggle(true);sceneIndex=Index(id);link=src;stream=src>0;line=2;
                     Adjust(Scale==1?1:-1);
                     yield return new WaitForSecondsRealtime(.35f);

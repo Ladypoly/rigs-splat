@@ -23,12 +23,10 @@ namespace RigsV6.Editor
             var target=android?BuildTarget.Android:BuildTarget.StandaloneWindows64;
             Require(EditorUserBuildSettings.activeBuildTarget==target,"Wrong target");
             var scene=EditorSceneManager.OpenScene(ScenePath);
-            var player=Object.FindFirstObjectByType<RigsPlayer>();
-            player.clip=null;
+            var player=Object.FindFirstObjectByType<RigsTestHarness>();
+            player.Viewer.clip=null;
             player.streamUrl="http://127.0.0.1:8797/"+(android?"quest":"scene")+".rigs";
             player.mobileProfile=android;
-            player.detailSlots=160;
-            player.visibleBudget=haus&&!android?200000:50000;
             player.haus=haus;
             if(haus)player.streamUrl="http://127.0.0.1:8806/spatial.rigs";
             string path=residency?"Assets/Sample/Residency.unity":haus?"Assets/Sample/Haus.unity":"Assets/Sample/StreamTest.unity";

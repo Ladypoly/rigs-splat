@@ -14,7 +14,7 @@ namespace RigsV6
             foreach(string prefix in new[]{"abFlow","abSilk","abHigh","abUltra","abRange","abFov"}){
                 if(!name.StartsWith(prefix))continue;
                 string scan=name.Substring(prefix.Length);
-                choice=scan=="Church"?RigsPlayer.ChurchFlow:scan=="Haus"?RigsPlayer.HausFlow:scan=="Lioness"?RigsPlayer.LionessFlow:-1;
+                choice=scan=="Church"?RigsTestHarness.ChurchFlow:scan=="Haus"?RigsTestHarness.HausFlow:scan=="Lioness"?RigsTestHarness.LionessFlow:-1;
                 quality=prefix=="abUltra"?2:prefix=="abHigh"?1:0;
                 return choice>=0;
             }
@@ -34,10 +34,10 @@ namespace RigsV6
             MotionTrial.ScenePose(church,t,out var eye,out var rot);
             return Matrix4x4.Scale(Vector3.one*(church?.24f:1f))*Matrix4x4.TRS(eye,rot,new Vector3(1,1,-1)).inverse*Matrix4x4.Scale(new Vector3(1,-1,1));
         }
-        public static IEnumerator Capture(RigsPlayer player,string name,string file){
+        public static IEnumerator Capture(RigsTestHarness player,string name,string file){
             while(player.trial!=null&&!player.trial.Complete)yield return null;
             if(player.trial==null)yield break;
-            RigsPlayer.Active.Remove(player);
+            RigsPlayer.Active.Remove(player.Viewer);
             player.benchmarking=true;
             if(player.Fidelity!=0||HausCompare.Mode("timingOnly")=="yes"){
                 Debug.Log("Quest comparison complete "+name);
@@ -52,7 +52,7 @@ namespace RigsV6
             p.EnableResidency();
             if(name.StartsWith("abSilk"))p.EnableSilk();else p.EnableFlow();
             p.Priority=player.Priority;
-            using var gpu=new RigsGpu(clip,player.selection,player.splatShader,p.Capacity);
+            using var gpu=new RigsGpu(clip,RigsShaders.Shared.select,RigsShaders.Shared.splat,p.Capacity);
             gpu.Compact();gpu.SetMotion(true);gpu.Focus(true);
             using var cmd=new CommandBuffer{name="RIGS paired visibility"};
             var rt=new RenderTexture(w,h,24,RenderTextureFormat.ARGB32);

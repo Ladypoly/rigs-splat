@@ -9,7 +9,7 @@ namespace RigsV6
     // Sample controls are kept separate from the renderer.
     public sealed class PerchViewer : MonoBehaviour
     {
-        public RigsPlayer player;
+        public RigsTestHarness player;
         // Saved inspection cameras for the Haus test clip, in the source coordinate frame.
         public static void HouseView(int index,out Vector3 position,out Quaternion rotation){
             position=index==0?new Vector3(-2,1,3.4641f):index==1?new Vector3(0,1,4):Vector3.zero;

@@ -17,6 +17,7 @@ outputs/
 *.blend*
 *.apk
 *.zip
+*.tgz
 *.mp4
 *.pdb
 *.dll

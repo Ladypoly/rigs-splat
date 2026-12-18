@@ -22,8 +22,8 @@ namespace RigsV6.Editor
             var cam=go.AddComponent<Camera>();cam.clearFlags=CameraClearFlags.SolidColor;
             cam.backgroundColor=new Color(.025f,.055f,.075f);cam.cullingMask=0;cam.tag="MainCamera";
             var preview=go.AddComponent<QuestPreview>();
-            preview.selection=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/RigsV6/Runtime/Select.compute");
-            preview.splats=AssetDatabase.LoadAssetAtPath<Shader>("Assets/RigsV6/Runtime/Splat.shader");
+            preview.selection=AssetDatabase.LoadAssetAtPath<ComputeShader>(Checks.Root+"Select.compute");
+            preview.splats=AssetDatabase.LoadAssetAtPath<Shader>(Checks.Root+"Splat.shader");
             if(!preview.splats||!preview.selection||!EditorSceneManager.SaveScene(scene,Path))throw new IOException("RIGS preview scene setup failed");
             AssetDatabase.SaveAssets();
         }

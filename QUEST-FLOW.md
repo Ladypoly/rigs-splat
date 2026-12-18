@@ -4,10 +4,10 @@
 
 ## What changed
 
-- The [page selector](RigsUnity/Assets/RigsV6/Runtime/SpatialCache.cs) projects surface centers into a 22 × 22 depth grid shared by both eyes. It uses nearby surfaces to reduce the priority of refinements likely hidden behind them. The grid only affects ranking. It never removes the pinned coverage of a visible cell.
+- The [page selector](RigsPlayer/Runtime/SpatialCache.cs) projects surface centers into a 22 × 22 depth grid shared by both eyes. It uses nearby surfaces to reduce the priority of refinements likely hidden behind them. The grid only affects ranking. It never removes the pinned coverage of a visible cell.
 - During motion the selector revisits the plan after six frames of sufficient movement, limits fringe requests to 18 per plan and favors keeping active detail. It tolerates a queue of up to 30 small pages before treating the backlog as pressure. Frame timing and rapid motion still lower the target.
 - The cache reserves between 1,024 and 3,200 slots at high detail, depending on how many cells have refinements. This gives incoming base cells room on the first turn from rest. The moving cut also reserves space while an outgoing page fades.
-- The [shader](RigsUnity/Assets/RigsV6/Runtime/Splat.shader) blends pages over 370 ms, or 205 ms when releasing detail under pressure. A largely linear fade limits the rate of change around the midpoint. The opacity adjustment compensates for two translucent layers overlapping. It approximates the effect at the splat core.
+- The [shader](RigsPlayer/Runtime/Shaders/Splat.shader) blends pages over 370 ms, or 205 ms when releasing detail under pressure. A largely linear fade limits the rate of change around the midpoint. The opacity adjustment compensates for two translucent layers overlapping. It approximates the effect at the splat core.
 
 ## Compared with Church Detail
 

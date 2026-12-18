@@ -26,9 +26,9 @@ The largest ordinary update shrank by half. More pixels changed on average, and 
 
 ## Implementation
 
-- [SpatialCache](RigsUnity/Assets/RigsV6/Runtime/SpatialCache.cs) ranks detail radially and prefetches outside the view. Separate entry and exit thresholds reduce churn. Detailed pages must pass both distance and projected spacing tests.
+- [SpatialCache](RigsPlayer/Runtime/SpatialCache.cs) ranks detail radially and prefetches outside the view. Separate entry and exit thresholds reduce churn. Detailed pages must pass both distance and projected spacing tests.
 - Smooth keeps resident geometry visible while waiting. It defers a replacement if the incoming and outgoing pages cannot fit together. A normal fade takes 285 ms. During sudden turns the renderer refreshes selection from available pages before drawing.
-- [Splat.shader](RigsUnity/Assets/RigsV6/Runtime/Splat.shader) holds the quad footprint steady during fades and brings opacity to zero at the outer ellipse.
+- [Splat.shader](RigsPlayer/Runtime/Shaders/Splat.shader) holds the quad footprint steady during fades and brings opacity to zero at the outer ellipse.
 
 ## Reproduce with the local Church dataset
 

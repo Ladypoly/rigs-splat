@@ -25,9 +25,13 @@ for name in ['Kit','Project']:
                 for p in (project/d).rglob('*'):
                     if p.is_file() and p.name not in ['XR 1.meta','XR 2.meta','XR 3.meta']:
                         z.write(p)
+            # The project refers to both packages beside it.
+            for d in ['RigsPlayer','RigsConverter']:
+                for p in Path(d).rglob('*'):
+                    if p.is_file():z.write(p)
     with ZipFile(dest) as z:
         assert z.testzip() is None
-        assert ('PerchStream.exe' if name=='Kit' else 'RigsUnity/Assets/RigsV6/Runtime/RigsStream.cs') in z.namelist()
+        assert ('PerchStream.exe' if name=='Kit' else 'RigsPlayer/Runtime/RigsStream.cs') in z.namelist()
         print(dest,dest.stat().st_size)
 for p in ['memory.csv','score.json','cuts.csv','vk.csv','quest.json']:
     assert (folder/p).exists()

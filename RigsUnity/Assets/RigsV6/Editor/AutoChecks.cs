@@ -31,8 +31,7 @@ namespace RigsV6.Editor
             }
             string file=Arg("-mint","../outputs/MMA/mma-full.rigs"),folder=Arg("-mintOut","../outputs/MMA/Auto");
             Directory.CreateDirectory(folder);
-            RigsClip.MovieBudget=AutoQuality.MaxSplats;
-            using var stream=new RigsStream("",Application.temporaryCachePath,false,0,file);
+            using var stream=new RigsStream("",Application.temporaryCachePath,false,0,file,movie:AutoQuality.MaxSplats);
             var timer=System.Diagnostics.Stopwatch.StartNew();
             while(!stream.ready){Require(stream.failure==null&&timer.ElapsedMilliseconds<60000,"Movie open");System.Threading.Thread.Sleep(1);}
             using var gpu=new RigsGpu(stream.clip,AssetDatabase.LoadAssetAtPath<ComputeShader>(Root+"Select.compute"),
@@ -75,7 +74,7 @@ namespace RigsV6.Editor
             Debug.Log($"Auto glide frames={steps} worst mean={worst:F3} pixels={peak}; direct jump mean={jump.mean:F3} pixels={jump.big}");
             File.WriteAllBytes(Path.Combine(folder,"auto-120k.png"),tex.EncodeToPNG());
             Require(worst<jump.mean*.2f,"Glide is not gradual");
-            rt.Release();Object.DestroyImmediate(rt);Object.DestroyImmediate(tex);RigsClip.MovieBudget=int.MaxValue;
+            rt.Release();Object.DestroyImmediate(rt);Object.DestroyImmediate(tex);
             Debug.Log("RIGS auto checks complete");
         }
         static float Load(AutoQuality a,float k)=>k*(4.2f*a.Current.scale*a.Current.scale/.27f+5.6f*a.Splats/62500f);

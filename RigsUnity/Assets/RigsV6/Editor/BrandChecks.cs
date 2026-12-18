@@ -19,7 +19,7 @@ namespace RigsV6.Editor
             var host=new GameObject("Brand menu");host.SetActive(false);
             GameObject panel=null;
             try{
-                var player=host.AddComponent<RigsPlayer>();
+                var player=host.AddComponent<RigsTestHarness>();
                 host.AddComponent<Camera>();
                 var viewer=host.AddComponent<PerchViewer>();viewer.player=player;
                 var menu=host.AddComponent<HausMenu>();

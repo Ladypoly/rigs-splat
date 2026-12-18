@@ -7,9 +7,9 @@ namespace RigsV6
     internal static class SurfaceViews
     {
         // Isolate readback from stereo timing. Reuse the same decoder, cache and materials.
-        public static IEnumerator Capture(RigsPlayer player,string name){
+        public static IEnumerator Capture(RigsTestHarness player,string name){
             while(!player.trial.Complete)yield return null;
-            RigsPlayer.Active.Remove(player);
+            RigsPlayer.Active.Remove(player.Viewer);
             player.benchmarking=true;
             const int w=750,h=824;
             var gpu=player.gpu;

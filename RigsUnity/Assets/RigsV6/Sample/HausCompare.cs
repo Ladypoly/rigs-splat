@@ -7,9 +7,9 @@ namespace RigsV6
 {
     // Fixed monocular render targets make the same views measurable on either device.
     // The test modes use the shipped compute kernels and materials, separate from the live XR camera.
-    public sealed class HausCompare : MonoBehaviour
+    internal sealed class HausCompare : MonoBehaviour
     {
-        RigsPlayer player;
+        RigsTestHarness player;
         string mode,folder;
         const int Size=576;
         public static string Mode(string key="hausTest"){
@@ -23,7 +23,7 @@ namespace RigsV6
             return i>=0&&i+1<args.Length?args[i+1]:null;
 #endif
         }
-        public void Init(RigsPlayer p,string test){
+        public void Init(RigsTestHarness p,string test){
             player=p;mode=test;
             folder=Application.persistentDataPath;
 #if UNITY_STANDALONE_WIN

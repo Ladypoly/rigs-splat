@@ -1,0 +1,22 @@
+{
+    "name": "RigsV6.Editor",
+    "rootNamespace": "RigsV6.Editor",
+    "references": [
+        "RigsV6",
+        "RigsV6.Convert",
+        "RigsV6.Convert.Window",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [
+        { "name": "com.sidequest.rigs.converter", "expression": "1.2.0", "define": "RIGS_CONVERTER" }
+    ],
+    "noEngineReferences": false
+}

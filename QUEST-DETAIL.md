@@ -8,7 +8,7 @@ The previous level of detail jumped from 1.5 million proxies to the original 23.
 
 [Page subdivision](gs_import/church_facets.py) tests three starting directions and six refinement steps per direction. It doubles the number of irregular surface regions from 6,144 to 12,288 and keeps one additional sky region. All original samples remain in the archive. [Fitting](gs_import/church_detail.py) runs ten iterations using position and luminance to produce a 4,199,982-splat level and refit the 1.5 million proxies. It preserves the 50k base and 200k level.
 
-The [cache](RigsUnity/Assets/RigsV6/Runtime/SpatialCache.cs) checks projected spacing and proximity. It favors the fitted level near the camera and limits original pages to undersampled surfaces within 0.72 scan units. It admits up to ten smaller uploads per frame and keeps Steady's 0.31-second fade. Existing four-level archives remain supported. The five-level file requires the updated reader.
+The [cache](RigsPlayer/Runtime/SpatialCache.cs) checks projected spacing and proximity. It favors the fitted level near the camera and limits original pages to undersampled surfaces within 0.72 scan units. It admits up to ten smaller uploads per frame and keeps Steady's 0.31-second fade. Existing four-level archives remain supported. The five-level file requires the updated reader.
 
 ## Results
 
