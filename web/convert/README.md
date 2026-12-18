@@ -1,0 +1,56 @@
+# Browser RIGS converter
+
+`index.html` turns a Gaussian splat file into a `.rigs` archive inside the browser. Nothing is uploaded. It is a port of the Unity converter (`RigsConverter/Editor/Core`), so both write the same archives.
+
+## Use it
+
+The page needs a web server, because browsers don't run module workers from `file://`. From the repository root:
+
+```powershell
+python -m http.server 8000 --directory web/convert
+```
+
+Then open http://localhost:8000 in Chrome or Edge, drop a file and press **Convert**. Chrome and Edge ask where to save and write straight to disk, so archives of several GB never sit in memory. Firefox and Safari keep the archive in memory and download it at the end, which suits files up to about 1 GB.
+
+| Input | How it is read |
+| --- | --- |
+| Gaussian PLY (float or double fields, SH degree 0–4), SPLAT | Read in chunks directly from the file |
+| SPZ, SOG, KSPLAT, compressed PLY | Decoded by PlayCanvas SplatTransform 3.13.1 (`vendor/formats.mjs`) into a PLY in memory first |
+| MINT | Not supported. The MINT reader has no licence and stays out of this page. |
+
+Scans from 750,000 splats become `spatial-gs-1` archives with every splat in the finest level. Smaller scans become `static-gs-1` with the 200,000 and 50,000 splat tiers. Sharpening is not available in the browser.
+
+## How it works
+
+- `source.mjs` reads PLY and SPLAT rows in 64k-row chunks (port of `SplatSource.cs`).
+- `pack.mjs` reads every position once, splits the scan into 256–16,384 cells at the median, then reads the file again for each batch of cells that fits in 512 MB. A 24M-splat scan reads the file about eight times. This keeps memory to about 16 bytes per splat plus the batch.
+- `core.mjs` has the merging, ordering and record encoding (ports of `SplatMerge.cs` and `RigsPacker.cs`). `cell-worker.mjs` runs it on all processor cores but one, up to eight.
+- Finest pages wait in the browser's private storage (OPFS) until the page directory is known, then are copied into the archive.
+
+## Checks
+
+`node.mjs` runs the same code from the command line (Node 22):
+
+```powershell
+node web/convert/node.mjs scene.ply scene.rigs [scale]
+```
+
+On 18 December 2026 the decompressed pages matched the Unity C# converter (built with .NET 8 outside Unity) byte for byte on a 53,062-splat studio scan. On a 120,000-splat static and a 1.5M-splat spatial test scan, 2 and 8 bytes out of 6.4 MB and 160 MB differed by one in the last bit of a float, from `Math.exp` rounding differently in .NET and JavaScript. Headers and page boxes were identical. The page in headless Chrome 160 wrote exactly the same file as `node.mjs` for PLY, SPZ, SOG and the 1.5M spatial scan. Speed on 4 cores: 1.5M splats in 7–9 s, similar to the C# version. Church-sized scans have not been run in the browser yet.
+
+## Hosted copy
+
+The page runs at https://rigs-convert.bonto.page. `server/index.js` serves it with Node and no dependencies, and only answers for the files in its list. On Bonto, `server/index.js` and `server/package.json` sit at the top and the page files in `public/`. Bonto refused the 5.9 MB `vendor/formats.mjs`, so it is uploaded in 900,000-byte parts that the server joins at startup. Restart the app after uploading, because the server reads the files once.
+
+The colours and shapes follow the [AltVR branding](https://altvr.app/branding). The fonts in `brand/` are bundled under the OFL (`brand/OFL.txt`).
+
+## Rebuild the format reader
+
+```powershell
+cd web/convert
+npm install
+npm run vendor
+```
+
+Licences of the bundled code are in `vendor/LICENSES.txt` (SplatTransform and the PlayCanvas engine are MIT, SPZ is MIT).
+
+When the Unity converter's merging or packing changes, port the change to `core.mjs` and `pack.mjs` and compare outputs again.

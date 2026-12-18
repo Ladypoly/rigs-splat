@@ -76,15 +76,14 @@ namespace RigsV6.Editor
             obj.transform.localScale=Vector3.one*.1f;
             var player=obj.AddComponent<RigsPlayer>();
             player.clip=AssetDatabase.LoadAssetAtPath<TextAsset>(Sample);
-            player.selection=AssetDatabase.LoadAssetAtPath<ComputeShader>(Root+"Select.compute");
-            player.splatShader=AssetDatabase.LoadAssetAtPath<Shader>(Root+"Splat.shader");
+            player.Quality=RigsQuality.Fixed;player.VisibleBudget=50000;
             var camera=new GameObject("Perch camera").AddComponent<Camera>();
             camera.tag="MainCamera";camera.nearClipPlane=.01f;camera.farClipPlane=50;
             camera.fieldOfView=40;camera.clearFlags=CameraClearFlags.SolidColor;
             camera.backgroundColor=new Color(.025f,.105f,.14f,1);
             var q=Quaternion.Euler(8,-19,0);
             camera.transform.SetPositionAndRotation(q*Vector3.back*1.555f,q);
-            camera.gameObject.AddComponent<PerchViewer>().player=player;
+            camera.gameObject.AddComponent<PerchViewer>().player=obj.AddComponent<RigsTestHarness>();
             camera.GetUniversalAdditionalCameraData().renderPostProcessing=false;
             Require(EditorSceneManager.SaveScene(scene,ScenePath),"scene write");
             EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(ScenePath,true)};

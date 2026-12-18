@@ -1,0 +1,116 @@
+# RIGS Player
+
+A Unity package that streams and plays `.rigs` Gaussian splat archives in URP. It draws still scans, large spatial scans and animated clips, on a PC and in single-pass stereo on Quest 2. It contains the viewer only: no samples, no menus and no scan data.
+
+## Install
+
+You need Unity 6000.3 with URP 17.3. In **Window → Package Manager → +**, choose one of these:
+
+- **Install package from tarball** and pick `com.sidequest.rigs.player-0.1.0.tgz`.
+- **Install package from disk** and pick `package.json` in this folder.
+- **Install package from git URL** with `https://github.com/Ladypoly/rigs-splat.git?path=/RigsPlayer#codex/rigs-player-package`. The repository is private, so Git on this PC needs access to it.
+
+## Set up
+
+1. Choose **RIGS → Create viewer**. This also adds the RIGS feature to your URP renderers.
+2. In the inspector, press **Choose .rigs file...** or type an address under **Source**.
+3. Press Play.
+
+**RIGS → Add to URP renderer** does the renderer step alone, for example after you add a quality level.
+
+To make archives, use the [RIGS Converter](../RigsConverter/README.md). When both packages are installed, its window has a **Preview** button.
+
+## Use it from code
+
+```csharp
+using RigsV6;
+using UnityEngine;
+
+public class ShowScan : MonoBehaviour
+{
+    void Start()
+    {
+        var player = gameObject.AddComponent<RigsPlayer>();
+        player.Loaded += () => Debug.Log($"{player.FrameCount} frames, {player.Bounds.size} units");
+        player.Failed += error => Debug.Log("Cannot open the scan: " + error.Message);
+        player.DetailPriority = DetailPriority.Range;
+        player.Load("https://example.com/scan.rigs");
+    }
+}
+```
+
+### Methods and events
+
+| Member | What it does |
+| --- | --- |
+| `Load(string)` | Opens a file path or an HTTPS address. Plain HTTP works for this device only (`127.0.0.1`). |
+| `Load(TextAsset)` | Opens an archive in the project, renamed from `.rigs` to `.bytes`. It stays in memory, so use files for large scans. |
+| `Unload()` | Closes the clip and frees its memory. |
+| `Play()`, `Pause()` | `Play` starts over when a clip without `Loop` has reached its end. |
+| `Seek(int)` | Goes to a frame. The last picture stays until that frame has arrived. |
+| `Loaded`, `Failed` | Raised on the main thread. After `Failed` the clip is closed, and you can call `Load` again. |
+
+### Settings
+
+| Property | Default | Applies |
+| --- | --- | --- |
+| `Speed`, `Loop` | 1, on | At once |
+| `Quality` | `Auto` | At once. `Auto` follows the clip, the platform and the frame rate. `Fixed` uses `VisibleBudget`. |
+| `VisibleBudget` | 50,000 | At once, from 25,000 to 400,000. On mobile a curve movie reopens when you raise it above what was loaded. |
+| `DetailPriority` | `Balanced` | At once. `Range` refines further away, `Fov` towards the edges of the view. Spatial scans only. |
+| `AdaptiveResolution` | On | At once. See below. |
+| `LoadFineDetail` | On | Reopens surface clips and still scans. Desktop only. Spatial scans always stream full detail. |
+| `DetailSlots` | 160 | Reopens surface clips. Fewer slots use less GPU memory. |
+
+Read-only: `Ready`, `Playing`, `Frame`, `FrameCount`, `FramesPerSecond`, `Bounds`, `ResidentPages` and `NetworkBytes`.
+
+`AdaptiveResolution` lowers the **render scale of your URP asset** on mobile while a clip is open, so it affects the whole view. For spatial scans it also turns foveated rendering up. The old values return when the clip closes. Turn it off if your app controls resolution itself. Desktop render scale is never changed.
+
+## Archives
+
+The player reads the type from the archive, so there is nothing to choose.
+
+| Profile | Content | Splats drawn |
+| --- | --- | --- |
+| `static-gs-1` | Still scan | Up to 200,000 on desktop, 50,000 on mobile |
+| `spatial-gs-1` | Large scan with detail pages | 50,000 to 62,500, chosen for the view |
+| `frame-gs-1` | Movie with one set of round splats per frame | Up to 50,000 |
+| `mint-gs-1` | Movie with curve-coded motion | Up to 400,000 on desktop. 40,000 to 120,000 on mobile with `Auto`. |
+| No profile | Animated surface | Up to 200,000 on desktop, 50,000 on mobile |
+
+**Size:** at scale 1, scans and movies have a radius of 5.9 units around the object's position. Surface clips keep the size in the file. Use a uniform, positive scale.
+
+**Mobile** means any build where `Application.isMobilePlatform` is true.
+
+## Streaming
+
+A web server must answer byte-range requests with exact `206` responses. It must serve the file without compression and without redirects. The player reads the header first, then only the parts it needs, and keeps them in a temporary file for looping. That file is deleted when the clip closes.
+
+Files in `StreamingAssets` on Android are inside the APK and have no path. Copy them to `Application.persistentDataPath` first.
+
+## Platforms
+
+| Platform | State |
+| --- | --- |
+| Windows, Direct3D 11 | Tested |
+| Quest 2, Vulkan and OpenXR single-pass | The renderer is tested in the RigsUnity app. This package version has not run on a headset yet. |
+| Quest 3, other headsets, Metal, Linux | Not tested |
+| Built-in pipeline, HDRP, WebGL, OpenGL ES | Not supported |
+
+For Quest, choose Vulkan, ARM64 and **Single Pass Instanced / Multiview**. With OpenXR 1.11 or newer, enable its **XR Performance Settings** feature so the player can ask for sustained clock speeds. The player has no other dependency on XR packages.
+
+## Good to know
+
+- The splats test against opaque depth and draw before transparent objects. They do not write depth or receive scene lighting.
+- A clip that cannot be decoded, or a server that fails for good, raises `Failed` and logs the error.
+- Add `RIGS_DEBUG` to the scripting define symbols for a log line every few seconds. `RIGS_INTERNALS` is for the RigsUnity test app only.
+
+## Tests
+
+Add `"testables": ["com.sidequest.rigs.player"]` to `Packages/manifest.json`, then open **Window → General → Test Runner**. The tests generate their own archives and need a GPU.
+
+## Rebuild the package file
+
+`python RigsPlayer/Build~/pack.py` writes the `.tgz` to `outputs/Player`.
+
+Licence: [MIT](LICENSE.md).

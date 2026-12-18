@@ -1,0 +1,14 @@
+{
+    "name": "RigsV6.Convert.Window",
+    "rootNamespace": "RigsV6.Convert",
+    "references": ["RigsV6.Convert"],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

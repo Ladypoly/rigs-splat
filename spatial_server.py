@@ -11,8 +11,10 @@ base=root/'outputs' if (root/'outputs/Spatial/Haus-Spatial.rigs').exists() else 
 clips={'/spatial.rigs':clip(base/'Spatial/Haus-Spatial.rigs'),'/baseline.rigs':clip(base/'Formats/haus.rigs')}
 port=8807 if '--quest' in sys.argv else 8806
 if port==8807:
+    flow=base/'DetailPC/Church-Refit.rigs'
+    if flow.is_file():clips['/church-refit.rigs']=clip(flow)
     clips['/tree.rigs']=clip(base/'V6/Perch-v6.rigs')
-    for url,rel in [('/mma.rigs','MMA/mma.rigs'),('/church-fine.rigs','Surface/Church-Fine.rigs'),('/church-spatial.rigs','Residency/Church-Spatial.rigs')]:
+    for url,rel in [('/lioness-spatial.rigs','Motion/scans/Lioness-Spatial.rigs'),('/mma.rigs','MMA/mma.rigs'),('/church-fine.rigs','Surface/Church-Fine.rigs'),('/church-spatial.rigs','Residency/Church-Spatial.rigs')]:
         if (base/rel).is_file():clips[url]=clip(base/rel)
     for name in ('lioness','church'):
         path=base/'Motion/scans'/(name+'.rigs')

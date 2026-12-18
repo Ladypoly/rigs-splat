@@ -129,6 +129,7 @@ GameObject:
   m_Component:
   - component: {fileID: 857085534}
   - component: {fileID: 857085533}
+  - component: {fileID: 857085535}
   m_Layer: 0
   m_Name: Tree creature + branch
   m_TagString: Untagged
@@ -147,19 +148,33 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 510eea3e5fd35b949a686c967f106748, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::RigsV6.RigsPlayer
+  m_EditorClassIdentifier: RigsV6::RigsV6.RigsPlayer
   clip: {fileID: 0}
+  source: 
+  playing: 1
+  loop: 1
+  speed: 1
+  quality: 1
+  visibleBudget: 200000
+  detailPriority: 0
+  adaptiveResolution: 1
+  loadFineDetail: 1
+  detailSlots: 160
+--- !u!114 &857085535
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 857085532}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cbd557cadfac4ccabe774f9a3daac33f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RigsV6.RigsTestHarness
   streamUrl: http://127.0.0.1:8806/spatial.rigs
   haus: 1
-  detailSlots: 160
   mobileProfile: 0
-  selection: {fileID: 7200000, guid: 0341b48d594a281408050c9879562cc7, type: 3}
-  splatShader: {fileID: 4800000, guid: b75a3dc082c90884194bceb67603131d, type: 3}
-  loadFineDetail: 1
-  visibleBudget: 200000
-  playing: 1
-  frame: 0
-  speed: 1
 --- !u!4 &857085534
 Transform:
   m_ObjectHideFlags: 0
@@ -250,7 +265,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3d3df34b71c14c04aba9ff0e8b01dc4e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RigsV6.PerchViewer
-  player: {fileID: 857085533}
+  player: {fileID: 857085535}
 --- !u!20 &1513640787
 Camera:
   m_ObjectHideFlags: 0

@@ -35,8 +35,8 @@ def pace(name):
     p=a/(name+'.log')
     if not p.exists():return {}
     for line in p.read_text('utf-8-sig').splitlines():
-        if 'HAUSPACE ' not in line:continue
-        row=line.split('HAUSPACE ')[1].split()
+        if 'RIGS pace ' not in line:continue
+        row=line.split('RIGS pace ')[1].split()
         d={k:float(v.replace(',','.')) for k,v in (f.split('=') for f in row[1:]) if v not in ('True','False')}
         if 6<d['t']<=36:
             samples.setdefault(row[0],[]).append(d)

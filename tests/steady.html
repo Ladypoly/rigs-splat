@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RIGS v6 · Church Steady</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#071e28;color:#e4f6fb;font:15px/1.48 'Segoe UI',sans-serif;--mint:#82edcd;--gold:#ffca76;--line:#29505d;--soft:#a3c6d1}main{max-width:1390px;margin:auto;padding:clamp(16px,3vw,46px)}
+header,.tools,.seg,footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+small,b,label{color:var(--soft)}small{font:600 12px Consolas,monospace;letter-spacing:.09em}h1{font-size:clamp(30px,4vw,48px);letter-spacing:-.043em;line-height:1.04;margin:9px 0 14px}h2{font-size:22px;letter-spacing:-.024em;margin:28px 0 9px}p{color:#c1dbe3;margin:10px 0 18px;max-width:94ch}a,small,em{color:var(--mint)}em{font-style:normal}button,select{font:600 14px 'Segoe UI';border:1px solid #436572;color:#e4f6fb;padding:8px 13px;border-radius:20px;background:#102e3b;cursor:pointer}button[aria-pressed=true]{color:#092929;background:var(--mint);border-color:transparent}button:hover,select:hover{border-color:var(--mint)}button:focus-visible,select:focus-visible{outline:2px solid var(--gold)}label{display:flex;align-items:center;gap:7px}article{display:grid;grid-template-columns:repeat(4,1fr);margin:18px 0 22px;gap:12px}article div{padding:14px 0;border-top:1px solid #3b6973}article strong,figcaption{display:block;color:var(--mint);font-size:clamp(20px,2.4vw,31px);letter-spacing:-.04em;line-height:1.2;margin:5px 0}article div:last-child strong{color:var(--gold)}article span,figcaption,footer{color:var(--soft);font-size:13px;letter-spacing:0}
+#pictures{display:grid;gap:9px;grid-template-columns:repeat(3,1fr);margin:14px 0 7px}#pictures.pan{grid-template-columns:repeat(2,1fr)}figure{margin:0}figure div{border-radius:8px;overflow:hidden;background:#020b0e;aspect-ratio:750/824}img{width:100%;height:100%;display:block}.zoom img{transform:scale(3)}figcaption{display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;margin-bottom:8px}figcaption b{color:#e4f6fb}#panControls{margin-top:12px}input{flex:1;accent-color:var(--mint)}[hidden]{display:none!important}.scroll{overflow:auto}table{font-variant-numeric:tabular-nums;width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:right;padding:8px;border-bottom:1px solid var(--line);font-size:14px}th:first-child,td:first-child{text-align:left;color:#c3dce4}th{color:var(--soft);font-size:13px}td:nth-child(3),th:nth-child(3){color:var(--mint);background:#10333d;font-weight:600}
+svg{display:block;width:100%;background:#092631;border-radius:9px}svg text{font:13px Consolas;fill:#b5d3dc}.gold{color:var(--gold)}footer{margin-top:26px;padding:17px 0;border-top:1px solid var(--line)}.foot{font-size:13px}#outcome{border-left:3px solid var(--mint);padding:3px 14px}
+@media(max-width:740px){article{grid-template-columns:repeat(2,1fr);gap:4px}article div{padding:6px 0}#pictures{grid-template-columns:1fr 1fr}figure:nth-child(3){grid-column:span 2;width:50%;margin:auto}main{padding:15px}figcaption{min-height:34px}button,select{font-size:13px;padding:7px 10px}}
+#tower{width:100%;height:auto;max-height:73vh;object-fit:contain;background:#031015;border-radius:8px}#shot{display:block;color:var(--mint);margin:7px 0 15px}#movies{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}#movies img{height:auto}button{font-size:13px}section,.pair{display:grid;grid-template-columns:1.04fr 1fr;gap:26px;align-items:start}section>*{min-width:0}section h2{margin-top:0}td,th{font-size:13px;padding:6px}#viewport{position:relative;overflow:hidden;background:#02151a;border-radius:9px;--part:50%;aspect-ratio:750/824}#viewport img{position:absolute;inset:0;object-fit:contain}#viewport #original{clip-path:inset(0 calc(100% - var(--part)) 0 0)}#border{position:absolute;top:0;bottom:0;left:var(--part);width:2px;background:#fff9}#viewport span{position:absolute;top:10px;padding:4px 10px;border-radius:5px;font-weight:600;background:#031015cc;font-size:13px}#split{width:100%;margin:12px 0}#compare{display:flex;align-items:center;gap:10px;margin:12px 0;flex-wrap:wrap}canvas{width:100%;height:auto;background:#061920;border-radius:10px}#route{margin:8px 0}#legend{display:flex;gap:18px}#info{font-size:14px}#results td:first-child{white-space:normal}summary{cursor:pointer;color:var(--mint)} article strong{font-size:clamp(20px,2.1vw,30px)}@media(max-width:890px){section{grid-template-columns:1fr}#viewport{max-height:68vh;margin:auto}.pair{grid-template-columns:1fr}#choice{max-width:100%}}
+</style></head>
+<body><main>
+<header><div><small>RIGS V6 &nbsp; / &nbsp; UNITY · PC STEREO</small><h1>Church Steady</h1></div><b>750 × 824 per eye &nbsp; / &nbsp; 50–62.5k splats</b></header>
+<div id="compare"><label>Compare Smooth with <select id="choice"><option value="Nested">Steady · irregular pages</option><option value="Stable">Steady 4k · original pages</option><option value="D20">Depth only · original pages</option><option value="Stages">Staggered · experimental</option><option value="Crisp">Crisp · stronger cores</option></select></label><span id="info"></span></div>
+<article id="kpis"></article>
+<section><div>
+<div class="tools" style="margin-bottom:10px"><select id="view" aria-label="View"><option value="-1">Tower · 750 px</option><option value="11">First steps</option><option value="431">Arches</option><option value="1007">Courtyard</option><option value="1583">Return</option></select><label><input id="ref" type="checkbox"> Show full scan on left</label></div>
+<div id="viewport"><img id="candidate" alt="Selected Church renderer"><img id="original" alt="Baseline or reference"><div id="border"></div><span id="lhs" style="left:10px">Smooth</span><span id="rhs" style="right:10px">Steady</span></div>
+<input type="range" id="split" min="0" max="100" value="50" aria-label="Comparison slider">
+<p class="foot">Drag to compare the same camera pose. In Unity, switch between Smooth and Steady from the toolbar. R returns to the tower.</p></div>
+<div><h2>Changes during movement</h2><div id="legend"><span class="gold">● Smooth</span><em id="legendB"></em></div><canvas id="route" width="1040" height="292" aria-label="Peak change over time by 32-pixel patch"></canvas>
+<p class="foot">Largest local brightness change on each update, averaged over 32 × 32 pixels. Lower is steadier. Dotted lines mark sudden turns.</p>
+<div class="scroll"><table><thead><tr><th>PC replay</th><th>Smooth</th><th id="col"></th></tr></thead><tbody id="results"></tbody></table></div>
+<p class="foot">Edge contrast measures how much of the full scan’s contrast remains at strong edges. The fidelity scores average five matched views. The 72 Hz clock is simulated.</p></div></section>
+<h2>How the wall is divided</h2><p>Each dot represents the same splat center from the 200k level, colored by its page. Six clustering passes split 2,048 pages into smaller neighborhoods. The splats keep their positions and appearance. Both maps show the same strip of the nave.</p>
+<div class="pair"><div><b>Original · 4,096 surface pages</b><canvas id="map0" width="1200" height="413"></canvas></div><div><em>Irregular · 6,144 surface pages</em><canvas id="map1" width="1200" height="413"></canvas></div></div>
+<h2>What helped</h2><p>More precise depth ordering made the biggest difference. Smaller pages reduced the amount read and helped fades finish. They increased the request count and slightly reduced the share of detail ready on entry. Staggering the fade within each page increased the average number of visible changes.</p>
+<details><summary>Test method and limits</summary><p>The Unity player submitted 2,412 stereo frames per preset using a fixed PC route. Each pair renders the prior and current selection at the same camera pose. The left-eye moving sample includes 1,792 updates. The right eye is sampled every sixth frame, giving 296 moving updates. The four instant turns and the next frame are excluded from ordinary movement. No temporal image filter is applied.</p>
+<p>The central 90% of each image dimension is measured in 8-bit luma. Counts use absolute differences over the stated thresholds. The loading test covers 354 stationary left-eye pairs. The final stationary test covers 36. The original archive uploads up to three pages per frame. The smaller-page version allows up to five. File reads are local. Device performance, real transport timing and perceived comfort remain untested.</p><p><a id="raw">Selected metrics</a> · <a href="Smooth.json">Smooth metrics</a></p></details>
+<footer><span><a href="https://superspl.at/scene/2a91c8c0">Church ruin (24M SH2)</a> by cows · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a> · locally converted and rendered</span></footer>
+</main><script src="stats.js"></script><script src="pages.js"></script><script>
+const el=id=>document.getElementById(id),label={Nested:'Steady',Stable:'Steady 4k',Stages:'Staggered',Crisp:'Crisp',D20:'Depth only'};
+for(let i=0;i<2;i++){
+ const c=el('map'+i).getContext('2d');
+ for(const [x,y,j] of pages[i]){c.fillStyle='hsl('+(j*137.51%360)+',70%,67%)';c.fillRect(x-2,y-2,4,4)}
+}
+function draw(a,b){
+ const c=el('route').getContext('2d'),x=t=>60+t*955/1800,y=v=>235-4.25*v;
+ c.clearRect(0,0,1040,292);c.font='21px Segoe UI';c.fillStyle='#b9dbe2';c.lineWidth=1;
+ for(let v=0;v<=50;v+=10){c.strokeStyle='#224451';c.beginPath();c.moveTo(55,y(v));c.lineTo(1015,y(v));c.stroke();c.fillText(v,15,y(v)+6)}
+ for(let t=0;t<=25;t+=5)c.fillText(t+'s',x(t*72)-16,269);
+ c.setLineDash([6,6]);c.strokeStyle='#86a0a9';for(let t of [8,12,16,20]){c.beginPath();c.moveTo(x(t*72),18);c.lineTo(x(t*72),235);c.stroke()}c.setLineDash([]);
+ for(let [obj,color] of [[a,'#ffca76'],[b,'#82edcd']]){c.strokeStyle=color;c.lineWidth=2;c.beginPath();let start=true;obj.left.curve.forEach((v,i)=>{if(v===null){start=true;return}if(start)c.moveTo(x(i),y(v));else c.lineTo(x(i),y(v));start=false});c.stroke()}
+}
+function update(){
+ const id=el('choice').value,v=el('view').value,ref=el('ref').checked,a=stats.Smooth,b=stats[id];
+ el('candidate').src=id+v+'.png';el('original').src=(ref?'ref':'Smooth')+v+'.png';el('lhs').textContent=ref?'Full scan':'Smooth';
+ el('rhs').textContent=el('col').textContent=label[id];el('legendB').textContent='● '+label[id];el('raw').href=id+'.json';
+ el('info').textContent=id==='Nested'?'Recommended for the Church walkthrough':'Comparison preset';
+ el('kpis').innerHTML='';el('results').innerHTML='';
+ const format=(obj,key,n)=>key.split('.').reduce((o,k)=>o[k],obj).toLocaleString('en-US',{minimumFractionDigits:n,maximumFractionDigits:n});
+ for(const [title,key,digits,sub] of [['Small changes','left.moving.small',0,'Pixels above 5 luma levels'],['Large changes','left.moving.large',1,'Pixels above 20 levels'],['Fades cut short','cut',0,'Across 1,800 moving frames'],['Edge contrast','quality.mean.2',2,'% of full-scan edges retained']]){
+ const box=document.createElement('div');box.innerHTML='<b>'+title+'</b><strong>'+format(a,key,digits)+' → '+format(b,key,digits)+'</strong><span>'+sub+'</span>';el('kpis').append(box)}
+ for(const [t,k,n=0,u=''] of [['Tiny changes · >2 levels','left.moving.tiny'],['Right eye · >5 levels','right.moving.small'],['Worst update · >20 levels','left.moving.peak'],['Moving patch p95','left.moving.patch95',2],['Mean luma change at startup','left.load.mae',3],['Final stationary change','left.tail.mae',3],['Peak splats','peak'],['Detail ready on entry','ready',1,'%'],['Pages loaded','loads'],['Data read','traffic',2,' MB'],['PSNR','quality.mean.0',2,' dB'],['SSIM','quality.mean.1',4]]){
+ let r=el('results').insertRow();r.insertCell().textContent=t;for(let obj of [a,b])r.insertCell().textContent=format(obj,k,n)+u}
+ draw(a,b);
+}
+for(const k of ['choice','ref','view'])el(k).onchange=update;
+el('split').oninput=e=>el('viewport').style.setProperty('--part',e.target.value+'%');update();
+</script></body></html>

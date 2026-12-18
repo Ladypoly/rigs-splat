@@ -17,6 +17,7 @@ outputs/
 *.blend*
 *.apk
 *.zip
+*.tgz
 *.mp4
 *.pdb
 *.dll
@@ -74,6 +75,8 @@ tests/check.py
 tests/mint*
 tests/mma_playback.py
 tests/*_quality.py
+!tests/steady_quality.py
+!tests/close_quality.py
 web/mint_compare.html
 web/comparison.html
 web/LICENSE-4dgs.txt
@@ -84,3 +87,6 @@ web/NOTICE-4dgs.txt
 *.mov
 *.aab
 *.key
+# Archives made by RIGS > Convert
+RigsUnity/Assets/RIGS/
+RigsUnity/Assets/RIGS.meta

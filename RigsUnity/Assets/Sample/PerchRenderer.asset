@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: f90b86ba0a3e7fc49b7b6caceae60dcf, type: 3}
   m_Name: RIGS v6
-  m_EditorClassIdentifier: Assembly-CSharp::RigsV6.RigsFeature
+  m_EditorClassIdentifier: RigsV6::RigsV6.RigsFeature
   m_Active: 1
 --- !u!114 &11400000
 MonoBehaviour:

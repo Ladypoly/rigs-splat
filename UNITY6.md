@@ -21,13 +21,14 @@ The sample starts at 50k. For a desktop close-up press 4 and move in. The render
 
 ## Use it in another URP project
 
-1. Copy the `Assets/RigsV6/Runtime` folder with its Unity metadata. Use Unity 6.3 and URP 17.3 with Render Graph enabled.
-2. Add **Rigs Feature** to the Universal Renderer Data used by the camera. The sample asset is `Assets/Sample/PerchRenderer.asset`.
-3. Add **Rigs Player** to a GameObject. Assign the clip, `Select.compute` and `Splat.shader` in its inspector. The sample `Perch-v6.bytes` is the unmodified binary RGS6 clip with Unity's TextAsset extension.
-4. Use a uniform positive scale. The sample uses 0.1. The transform origin is the clip centre. The renderer maps the source Z axis to Unity Y.
-5. The public controls are `playing`, `frame`, `speed`, `visibleBudget`, `Ready` and `FrameCount`. To change the clip or dense residency, disable the component, assign the new values and enable it again.
+The player is the [RigsPlayer](RigsPlayer/README.md) package. It needs Unity 6000.3 and URP 17.3 with Render Graph enabled.
 
-The runtime currently supports the v6 surface profile with six color keys, 64 proxies per cluster, 16 clusters per page, the 30 × 96 × 192 appearance atlas and the fitted mobile tier. It reads a local asset and preloads the pose sequence. There is no network page scheduler in this Unity version. The web player still supports byte-range delivery.
+1. In **Window → Package Manager → +**, install it from the tarball, from disk with `RigsPlayer/package.json`, or from the [git URL](RigsPlayer/README.md#install).
+2. Choose **RIGS → Create viewer**. This also adds the RIGS feature to your URP renderers.
+3. In the inspector, choose a `.rigs` file or address and press Play. The shaders are found automatically.
+4. Use a uniform positive scale. The sample uses 0.1. The transform origin is the clip centre. The renderer maps the source Z axis to Unity Y.
+
+The [package README](RigsPlayer/README.md#use-it-from-code) lists the public methods and properties, the supported archive profiles and streaming.
 
 ## GPU pipeline
 

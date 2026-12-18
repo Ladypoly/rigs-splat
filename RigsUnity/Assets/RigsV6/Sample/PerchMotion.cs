@@ -31,10 +31,10 @@ namespace RigsV6
             float strength=Mathf.Clamp01((left.magnitude-.18f)/.82f);
             var f=Vector3.ProjectOnPlane(gaze*Vector3.forward,Vector3.up).normalized;
             var dir=left.normalized;
-            offset+=(dir.y*f+dir.x*Vector3.Cross(Vector3.up,f))*(strength*.65f*dt);
+            offset+=(dir.y*f+dir.x*Vector3.Cross(Vector3.up,f))*(strength*.975f*dt);
             float lift=Mathf.Abs(right.x)<.35f?Mathf.Sign(right.y)*Mathf.Clamp01((Mathf.Abs(right.y)-.24f)/.76f):0;
             lift=Mathf.Clamp(lift+leftLift,-1,1);
-            offset+=Vector3.up*(lift*.4f*dt);
+            offset+=Vector3.up*(lift*.6f*dt);
             if(!moved&&strength>0){Debug.Log("RIGS Touch translation");moved=true;}
             if(!raised&&lift!=0){Debug.Log("RIGS Touch elevation");raised=true;}
             return false;

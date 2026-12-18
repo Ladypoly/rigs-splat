@@ -12,14 +12,14 @@ namespace RigsV6
     {
         public ComputeShader selection;
         public Shader splats;
-        public enum Test { ChurchSmooth, ChurchNear, ChurchIndexed, ChurchFine, HausIndexed, HausFine, MMA }
-        public Test scene;
+        public enum Test { Church, Haus, Lioness, Tree, MMA }
+        public Test scene=Test.Church;
         public bool bothEyes;
-        [Range(.1f,5)] public float movement=1.6f;
+        [SerializeField] internal DetailPriority priority;
+        [Range(.1f,5)] public float movement=2.4f;
         [Range(45,105)] public float fieldOfView=70;
         const int W=750,H=824;
-        static readonly string[] Names={"Smooth","Church Near","Church Indexed","Church Fine","Haus Indexed","Haus Fine","MMA"};
-        static readonly string[] Files={"Surface/Church-Fine.rigs","Surface/Church-Fine.rigs","Surface/Church-Fine.rigs","Surface/Church-Fine.rigs","Spatial/Haus-Spatial.rigs","Spatial/Haus-Spatial.rigs","MMA/mma.rigs"};
+        internal static readonly string[] Files={"DetailPC/Church-Refit.rigs","Spatial/Haus-Spatial.rigs","Motion/scans/Lioness-Spatial.rigs","V6/Perch-v6.rigs","MMA/mma.rigs"};
         RigsStream stream;
         RigsGpu gpu;
         CommandBuffer cmd;
@@ -30,12 +30,14 @@ namespace RigsV6
         bool paused,drag,hide,demo;
         Test loaded;
         string error;
-        bool church=>(int)scene<4;
+        bool church=>scene==Test.Church;
+        bool animated=>movie||scene==Test.Tree;
+        bool subject=>animated||scene==Test.Lioness;
         bool movie=>scene==Test.MMA;
         public bool Running=>gpu!=null;
-        public int Selected=>gpu?.clip.spatial?.Selected??(Running?gpu.clip.info.count:0);
+        public int Selected=>gpu?.clip.spatial?.Selected??(Running?Math.Min(gpu.capacity,gpu.clip.info.count):0);
         public int Frame=>stream?.Current??0;
-        void OnEnable(){
+        internal void OnEnable(){
             oldRate=Application.targetFrameRate;oldVsync=QualitySettings.vSyncCount;
             QualitySettings.vSyncCount=0;Application.targetFrameRate=72;
             cmd=new CommandBuffer{name="RIGS Quest 2 preview"};
@@ -49,7 +51,7 @@ namespace RigsV6
             stream?.Dispose();stream=null;
             gpu?.Dispose();gpu=null;
         }
-        void OnDisable(){
+        internal void OnDisable(){
             cmd?.Release();cmd=null;
             Release();
             foreach(var rt in new[]{stereo,left,right})if(rt){rt.Release();DestroyImmediate(rt);}
@@ -58,18 +60,30 @@ namespace RigsV6
         void Home(){
             Quaternion rot;
             if(church)PerchViewer.ChurchView(out position,out rot);
-            else if(movie){position=Vector3.zero;rot=Quaternion.identity;}
+            else if(subject){position=Vector3.zero;rot=Quaternion.identity;}
             else PerchViewer.HouseView(0,out position,out rot);
             pitch=Mathf.DeltaAngle(0,rot.eulerAngles.x);yaw=rot.eulerAngles.y;
-            fieldOfView=church?PerchViewer.ChurchFov:movie?74:80;
+            fieldOfView=church?PerchViewer.ChurchFov:subject?74:80;
             drag=false;
         }
+        internal void NextPriority()=>priority=(DetailPriority)(((int)priority+1)%HausMenu.Priorities.Length);
+        void Corner(){
+            position=new Vector3(-5.25f,1.05f,-5.45f);
+            pitch=50;yaw=32;fieldOfView=90;drag=false;
+        }
         public void Load(Test next){
-            bool reset=stream==null||((int)loaded<4)!=((int)next<4)||loaded==Test.MMA||next==Test.MMA;
+            if((uint)next>=Files.Length)next=Test.Church;
+            bool reset=stream==null||loaded!=next;
             Release();scene=loaded=next;
             paused=false;goal=0;clock=0;error=null;
             if(reset)Home();
             var path=Path.GetFullPath(Path.Combine(Application.dataPath,"../../outputs",Files[(int)scene]));
+            if(movie)path=SceneLibrary.Preferred(path);
+            else{
+                // Refitted copies keep the original file name in their own folder.
+                var sharp=Path.GetFullPath(Path.Combine(Application.dataPath,"../../outputs/Sharp",Path.GetFileName(path)));
+                if(File.Exists(sharp))path=sharp;
+            }
             demo=false;
             if(church&&!File.Exists(path)){
                 path=Path.GetFullPath(Path.Combine(Application.dataPath,"../../outputs/Demo/Courtyard.rigs"));
@@ -77,18 +91,20 @@ namespace RigsV6
                 if(!File.Exists(path)){error="Run python gs_import/demo_scene.py in the repository to create a sample courtyard.";return;}
             }
             if(!File.Exists(path)){error="Missing "+path;return;}
-            stream=new RigsStream("",Application.temporaryCachePath,!movie,0,path);
+            stream=new RigsStream("",Application.temporaryCachePath,!animated,0,path);
         }
         void Controls(float dt){
             var k=Keyboard.current;var m=Mouse.current;
             if(!Application.isFocused||k==null)return;
             if(k.rKey.wasPressedThisFrame)Home();
+            if(church&&!demo&&k.gKey.wasPressedThisFrame)Corner();
             if(k.hKey.wasPressedThisFrame)hide=!hide;
+            if(k.fKey.wasPressedThisFrame)NextPriority();
             if(k.tabKey.wasPressedThisFrame)bothEyes=!bothEyes;
             if(k.spaceKey.wasPressedThisFrame)paused=!paused;
             if(m!=null){
                 float y=m.position.ReadValue().y;
-                if(m.leftButton.wasPressedThisFrame||m.rightButton.wasPressedThisFrame)drag=hide||y>48&&y<Screen.height-54;
+                if(m.leftButton.wasPressedThisFrame||m.rightButton.wasPressedThisFrame)drag=hide||y>48&&y<Screen.height-60;
                 if(!m.leftButton.isPressed&&!m.rightButton.isPressed)drag=false;
                 if(drag){
                     var delta=m.delta.ReadValue();
@@ -98,11 +114,14 @@ namespace RigsV6
             }
             float Axis(Key a,Key b)=>(k[a].isPressed?1:0)-(k[b].isPressed?1:0);
             var v=new Vector3(Axis(Key.D,Key.A),Axis(Key.E,Key.Q),Axis(Key.W,Key.S));
-            position+=Quaternion.Euler(0,yaw,0)*v.normalized*(movement*dt*(k.leftShiftKey.isPressed?3:1)*(movie?.35f:1));
+            position+=Quaternion.Euler(0,yaw,0)*v.normalized*(movement*dt*(k.leftShiftKey.isPressed?3:1)*(subject?.35f:1));
         }
-        void Update(){
+        void Update()=>Render(Math.Min(.05f,Time.unscaledDeltaTime));
+        internal string Failure=>error;
+        internal DetailPriority? ActivePriority=>gpu?.clip.spatial?.Priority;
+        internal bool FlowActive=>gpu?.clip.spatial?.Flow==true;
+        internal void Render(float dt){
             if(scene!=loaded)Load(scene);
-            float dt=Math.Min(.05f,Time.unscaledDeltaTime);
             if(Application.isPlaying)Controls(dt);
             elapsed+=Time.unscaledDeltaTime;ticks++;
             if(elapsed>=.5f){fps=ticks/elapsed;ticks=0;elapsed=0;}
@@ -113,22 +132,23 @@ namespace RigsV6
             var page=clip.spatial;
             if(gpu==null){
                 if(page!=null){
-                    page.EnableResidency();page.Surface=true;
-                    page.Efficient=scene!=Test.ChurchFine&&scene!=Test.HausFine;
-                    page.Smooth=page.Soft=scene==Test.ChurchSmooth;
-                    page.Near=page.Smooth||scene==Test.ChurchNear;
+                    page.EnableResidency();
+                    page.EnableFlow();
                 }
                 gpu=new RigsGpu(clip,selection,splats,page?.Capacity??50000);
-                gpu.Compact();gpu.SetMotion(true);gpu.Focus(true);
+                if(scene!=Test.Tree)gpu.Compact();
+                gpu.SetMotion(true);gpu.Focus(true);
                 Debug.Log($"RIGS simulator {scene} stereo {W}x{H} local, {gpu.BufferBytes} GPU bytes");
             }
+            if(page!=null)page.Priority=priority;
             stream.Upload(gpu);
-            if(movie&&stream.Show(goal)&&!paused){
+            if(animated&&stream.Show(goal)&&!paused){
                 clock+=dt*clip.info.fps;
                 if(clock>=1){clock-=Mathf.Floor(clock);goal=(goal+1)%clip.info.frames;stream.Show(goal);}
             }
             var rotation=Quaternion.Euler(pitch,yaw,0);
-            var model=movie?RigsGpu.Model(clip,Matrix4x4.TRS(Vector3.forward*1.32f,Quaternion.Euler(0,19,0),Vector3.one*.24f)):Matrix4x4.Scale(new Vector3(1,-1,1));
+            float scale=PerchViewer.SubjectScale(movie,scene==Test.Lioness);
+            var model=subject?RigsGpu.Model(clip,Matrix4x4.TRS(Vector3.forward*(movie?1.32f:1.05f),PerchViewer.SubjectRotation(movie,0),Vector3.one*scale)):Matrix4x4.Scale(new Vector3(1,-1,1));
             var projection=GL.GetGPUProjectionMatrix(Matrix4x4.Perspective(fieldOfView,(float)W/H,.01f,10000),true);
             RigsGpu.View Eye(float sign){
                 var pose=Matrix4x4.TRS(position+rotation*Vector3.right*(.032f*sign),rotation,new Vector3(1,1,-1));
@@ -155,13 +175,15 @@ namespace RigsV6
                 for(int i=0;i<eyes;i++)GUI.DrawTexture(new Rect((width-size*eyes)*.5f+i*size,(height-size*H/W)*.5f,size,size*H/W),i==0?left:right);
             }else GUI.Label(new Rect(14,64,width-28,72),error??"Loading local scan…");
             if(hide)return;
-            int chosen=GUI.Toolbar(new Rect(8,8,width-16,26),(int)scene,Names);
+            int chosen=GUI.Toolbar(new Rect(8,8,width-16,26),(int)scene,HausMenu.Names);
             if(chosen!=(int)scene)Load((Test)chosen);
             if(GUI.Button(new Rect(8,37,96,23),bothEyes?"Single eye":"Stereo pair"))bothEyes=!bothEyes;
             if(GUI.Button(new Rect(108,37,74,23),"Reset  R"))Home();
-            if(movie&&GUI.Button(new Rect(186,37,84,23),paused?"Resume":"Pause"))paused=!paused;
+            if(church&&!demo&&GUI.Button(new Rect(186,37,115,23),"Grass corner  G"))Corner();
+            if(animated&&GUI.Button(new Rect(186,37,84,23),paused?"Resume":"Pause"))paused=!paused;
             var p=gpu?.clip.spatial;
-            string detail=demo?"Sample courtyard":movie?$"Pose {Frame+1} / 1619":$"{p?.Missing??0} pending   {p?.OffscreenLoads??0} prefetched";
+            if(p!=null&&GUI.Button(new Rect(306,37,160,23),"Detail: "+HausMenu.Priorities[(int)priority]+"  F"))NextPriority();
+            string detail=demo?"Sample courtyard":animated?$"Pose {Frame+1} / {stream?.clip?.info.frames}":$"Flow   {p?.Missing??0} pending   {p?.OffscreenLoads??0} prefetched";
             GUI.Label(new Rect(10,height-45,width-18,21),$"Quest 2 preview    750 × 824 per eye    {Selected:N0} splats    {detail}    PC {fps:F0} fps");
             GUI.Label(new Rect(10,height-24,width-18,21),"Drag to look    WASD move    Q/E height    Shift fast    Wheel FOV    Tab stereo    H hide");
         }

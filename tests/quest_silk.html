@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RIGS · Quest 2 · Flow and Silk</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#071e28;color:#e5f5f7;font:15px/1.48 'Segoe UI',sans-serif;--mint:#85efd1;--gold:#ffcb78;--soft:#a7c7d0;--line:#28515d}
+main{padding:26px clamp(14px,3vw,42px);max-width:1280px;margin:auto}h1,h2,p{margin:0 0 12px}h1{font-size:clamp(28px,4vw,47px);letter-spacing:-.05em;line-height:1.04}h2{font-size:21px;letter-spacing:-.025em;margin-top:24px}p,summary{color:var(--soft)}small,.mono{font:600 12px Consolas,monospace;letter-spacing:.08em;color:var(--mint)}small{display:block;margin-bottom:9px}
+a{color:var(--mint)}.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+button,select{font:600 14px 'Segoe UI',sans-serif;background:#103440;border:1px solid #416674;border-radius:20px;padding:8px 15px;color:#e9ffff;cursor:pointer}
+button[aria-pressed=true]{background:var(--mint);color:#082831;border-color:transparent}button:hover,select:hover{border-color:var(--mint)}.choices{display:flex;gap:5px;flex-wrap:wrap}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:right;font-size:14px;padding:8px 6px;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:var(--soft);font-size:12px}td{font-weight:600}.flow,td:nth-child(2){color:var(--gold)}.silk,td:nth-child(3){color:var(--mint)}.scroll{overflow:auto}#overview tr.current{background:#123845}#overview td:nth-child(2),#overview td:nth-child(3){color:inherit}
+#overview button{border:0;background:transparent;padding:3px;color:inherit}#overview button:hover{text-decoration:underline}
+section{display:grid;grid-template-columns:1.03fr 1fr;gap:22px;align-items:start;margin-top:14px}section>*{min-width:0}
+#pair{position:relative;overflow:hidden;border-radius:10px;aspect-ratio:750/824;--split:50%;background:#000;cursor:ew-resize;touch-action:pan-y}#pair img{position:absolute;width:100%;height:100%;object-fit:contain;inset:0}#a{clip-path:inset(0 calc(100% - var(--split)) 0 0)}#divider{position:absolute;top:0;bottom:0;left:var(--split);background:#fff;width:1px;box-shadow:0 0 4px #000}#caption{padding:0 0 7px;font-size:13px;font-weight:600}
+input[type=range]{width:100%;accent-color:var(--mint)}svg{display:block;width:100%;background:#092832;border-radius:8px;margin:6px 0 12px}#numbers td{padding:6px 5px}#numbers td:first-child{white-space:normal;color:var(--soft);font-weight:400}.note{font-size:13px;line-height:1.55}.rule{margin:18px 0;border-top:1px solid var(--line);padding-top:16px}summary{cursor:pointer}details p{margin:12px 0}
+@media(max-width:800px){section{grid-template-columns:1fr}#pair{max-height:70vh;margin:auto}button,select{font-size:13px;padding:7px 10px}th,td{font-size:12px;padding:7px 3px}}
+</style></head>
+<body><main>
+<small>RIGS &nbsp; / &nbsp; QUEST 2 &nbsp; / &nbsp; OPENXR · VULKAN</small>
+<h1>Flow and Silk in motion</h1>
+<p>Silk reduces sudden brightness changes in all three scans. Flow keeps the higher frame rate. Each run used the same adaptive 50–62.5k budget and 750 px per eye.</p>
+<div class="scroll"><table id="overview"><thead><tr><th>Scene</th><th>FPS · Flow → Silk</th><th>Pixels over 5 levels</th><th>Change</th><th>Edge contrast</th></tr></thead><tbody></tbody></table></div>
+<p class="note">Select a scene. Each pair reads Flow → Silk. Change is the reduction in affected pixels per update.</p>
+<div class="row rule"><div class="choices" id="tabs"></div><select id="pose" aria-label="View"></select></div>
+<section><div>
+<div class="row" id="caption"><span id="label" class="flow">Flow</span><span class="silk">Silk</span></div>
+<div id="pair"><img id="b" alt="Silk on Quest 2"><img id="a" alt="Flow or full scan reference"><div id="divider"></div></div>
+<input type="range" min="0" max="100" value="50" id="mix" aria-label="Image split">
+<div class="row"><button id="source">Show full scan</button><a id="open" target="_blank">Open Silk PNG</a></div>
+<p class="note" style="margin-top:12px">Drag the divider. Images are 750 × 824 left-eye captures rendered on Quest 2 in a separate pass. The independent full scan is rendered on PC.</p>
+</div><div>
+<div class="row"><b>Frame rate · 1,800 frames</b><span class="note"><b class="flow">━ Flow</b>　<b class="silk">━ Silk</b></span></div><div id="timing"></div>
+<table id="numbers"><thead><tr><th>Quest 2</th><th>Flow</th><th>Silk</th></tr></thead><tbody></tbody></table>
+<h2>Pixels changing by over 5 levels</h2><div id="flashes"></div>
+<p class="note">Three 48-update windows at matched camera positions. Each point compares the previous and current splat states at the same viewpoint. Lower is steadier.</p>
+</div></section>
+<h2>Higher fidelity · Flow on Church</h2>
+<div class="scroll"><table><thead><tr><th>Quality</th><th>Width per eye</th><th>Mean FPS</th><th>GPU time</th><th>Frame time p95</th></tr></thead><tbody id="levels"></tbody></table></div>
+<p class="note">High and Ultra request the full 62,500 budget throughout motion, with reduced or disabled peripheral foveation. Actual selection depends on visibility. Use Adaptive for movement.</p>
+<h2>Viewer and files</h2>
+<p>Open <b>RIGS</b> and choose Scene, Source, Scale and Quality. Copy local RGS6 files into <b style="overflow-wrap:anywhere">Android/media/com.sidequest.rigs/RIGS</b> over USB, then reopen the menu. The viewer uses Flow for spatial scans and the clip’s own playback for animations.</p>
+<p><a href="RIGS.apk">Quest APK</a>　<a href="../FlowPC/Menu/MMA0.png">Leveled MMA preview</a>　<a href="results.json">Measurements</a></p>
+<details class="rule"><summary>Method, controls and limits</summary>
+<p>One local run per configuration. Each timed route starts after 360 warmup frames and covers 1,800 actual stereo passes with a shared selection. The camera advances by 1/72 second of route time per rendered frame. Graph points average 72 consecutive frames. GPU time uses complete one-second VrApi samples from the viewer process. Late intervals exceed 20.83 ms.</p>
+<p>The image test uses a fresh cache, fixed 72 Hz clock and controlled page reads. It covers three short sections of the same route at 0, 5.4 and 13.6 seconds with a 90° projection. Selection and draw counts were checked pairwise. The central 90% of width and height is compared in 8-bit luma. Mean absolute change includes small variations. The counts measure rendering changes, excluding head motion and compositor effects.</p>
+<p>Edge contrast is the average percentage of full-scan gradient retained across nine views at reference edges stronger than 12 luma units. Extra contrast is capped at the reference. This measures sharpness at matched poses. Frame pacing also affects perceived motion clarity. Changes in traversal speed, asynchronous loads and thermal state may affect live results.</p>
+<p>Sources include <a href="https://superspl.at/scene/2a91c8c0">Church ruin</a> by cows, CC BY-NC-SA 4.0, and <a href="https://superspl.at/scene/7e4e9bcb">Lioness</a> by Spenser Dickerson, CC Attribution. Converted and rendered locally.</p>
+</details>
+</main><script src="results.js"></script><script>
+const $=id=>document.getElementById(id),scenes=['Church','Haus','Lioness'],fmt=(a,n=1)=>a==null?'…':a.toFixed(n);
+let scene='Church',reference=false;
+function graph(id,key,unit){
+ const {Flow:f,Silk:s}=results[scene],peak=key==='trend'?72:Math.max(...f[key],...s[key],1);
+ let parts=['<svg role="img" aria-label="'+unit+' by frame" viewBox="0 0 480 123">'];
+ for(const n of [0,.5,1])parts.push('<path d="M47 '+(105-90*n)+'h424" stroke="#31505b"/><text x="40" y="'+(109-90*n)+'" text-anchor="end" fill="#acc6d0" font-size="12">'+Math.round(n*peak)+'</text>');
+ for(const [a,c] of [[f[key],'#ffcb78'],[s[key],'#85efd1']]){
+ let step=key==='trend'?25:48;
+ for(let j=0;j<a.length;j+=step){
+ let pts=a.slice(j,j+step).map((v,i)=>(47+424*(j+i)/(a.length-1))+','+(105-90*v/peak)).join(' ');
+ parts.push('<polyline fill="none" stroke="'+c+'" stroke-width="1.8" points="'+pts+'"/>');
+ }}
+ $(id).innerHTML=parts.join('')+'</svg>';
+}
+function pictures(){
+ const file=scene+'-'+$('pose').value+'.png';
+ $('a').src=(reference?'ref':'Flow')+file;$('b').src='Silk'+file;$('open').href=$('b').src;
+ $('source').textContent=reference?'Show Flow':'Show full scan';$('label').textContent=reference?'Full scan · PC':'Flow';
+}
+function select(name){
+ scene=name;
+ for(const btn of $('tabs').children)btn.setAttribute('aria-pressed',String(btn.textContent===name));
+ for(const row of $('overview').tBodies[0].rows)row.classList.toggle('current',row.cells[0].textContent===scene);
+ const {Flow:f,Silk:s}=results[name];
+ $('numbers').tBodies[0].innerHTML=[['Mean FPS','fps',2],['GPU time · ms','gpu',2],['Frame time p95 · ms','p95',2],['Late intervals','late',0],['Peak selected','peak',0],['Retained edge contrast · %','edge',2],['Pixels over 5 levels','flashes',2],['Pixels over 20 levels','large',2],['Largest change · levels','peakChange',0],['Mean absolute change','mae',4]].map(([l,k,n])=>'<tr><td>'+l+'</td><td>'+fmt(f[k],n)+'</td><td>'+fmt(s[k],n)+'</td></tr>').join('');
+ pictures();graph('timing','trend','FPS');graph('flashes','changes','Changed pixels');
+}
+for(const name of scenes){
+ const {Flow:f,Silk:s}=results[name],row=$('overview').tBodies[0].insertRow();
+ row.insertCell().innerHTML='<button>'+name+'</button>';row.onclick=()=>select(name);
+ for(const value of [fmt(f.fps)+' → '+fmt(s.fps),fmt(f.flashes)+' → '+fmt(s.flashes),fmt((s.flashes/f.flashes-1)*100)+'%',fmt(f.edge,2)+' → '+fmt(s.edge,2)+'%'])row.insertCell().textContent=value;
+ const btn=document.createElement('button');btn.textContent=name;btn.onclick=()=>select(name);$('tabs').append(btn);
+}
+for(const [i,t] of [0,5.4,13.6].entries())for(const k of [0,24,48])$('pose').add(new Option('View '+(i+1)+' · '+fmt(t+k/72,2)+' s',i+'-'+k));
+for(const [name,v] of [['Adaptive',results.Church.Flow],['High',results.extras.HighChurch],['Ultra',results.extras.UltraChurch]]){
+ const row=$('levels').insertRow();for(const t of [name,v?v.width+' px':'Pending',fmt(v?.fps),fmt(v?.gpu,2)+' ms',fmt(v?.p95,2)+' ms'])row.insertCell().textContent=t;
+}
+$('pose').onchange=pictures;$('source').onclick=()=>{reference=!reference;pictures()};
+$('mix').oninput=()=>$('pair').style.setProperty('--split',$('mix').value+'%');
+function split(e){const r=$('pair').getBoundingClientRect();$('mix').value=(e.clientX-r.left)*100/r.width;$('mix').oninput()}
+$('pair').onpointerdown=e=>{e.preventDefault();$('pair').setPointerCapture(e.pointerId);split(e)};
+$('pair').onpointermove=e=>{if($('pair').hasPointerCapture(e.pointerId))split(e)};
+select(scene);
+</script></body></html>

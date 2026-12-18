@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RIGS v6 · Church Flow</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#071e28;color:#e4f6fb;font:15px/1.48 'Segoe UI',sans-serif;--mint:#82edcd;--gold:#ffca76;--line:#29505d;--soft:#a3c6d1}main{max-width:1390px;margin:auto;padding:clamp(16px,3vw,46px)}
+header,.tools,.seg,footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+small,b,label{color:var(--soft)}small{font:600 12px Consolas,monospace;letter-spacing:.09em}h1{font-size:clamp(30px,4vw,48px);letter-spacing:-.043em;line-height:1.04;margin:9px 0 14px}h2{font-size:22px;letter-spacing:-.024em;margin:28px 0 9px}p{color:#c1dbe3;margin:10px 0 18px;max-width:94ch}a,small,em{color:var(--mint)}em{font-style:normal}button,select{font:600 14px 'Segoe UI';border:1px solid #436572;color:#e4f6fb;padding:8px 13px;border-radius:20px;background:#102e3b;cursor:pointer}button[aria-pressed=true]{color:#092929;background:var(--mint);border-color:transparent}button:hover,select:hover{border-color:var(--mint)}button:focus-visible,select:focus-visible{outline:2px solid var(--gold)}label{display:flex;align-items:center;gap:7px}article{display:grid;grid-template-columns:repeat(4,1fr);margin:18px 0 22px;gap:12px}article div{padding:14px 0;border-top:1px solid #3b6973}article strong,figcaption{display:block;color:var(--mint);font-size:clamp(20px,2.4vw,31px);letter-spacing:-.04em;line-height:1.2;margin:5px 0}article div:last-child strong{color:var(--gold)}article span,figcaption,footer{color:var(--soft);font-size:13px;letter-spacing:0}
+
+video,img{width:100%;display:block}video{border-radius:8px;aspect-ratio:1500/824;background:#02151a}main{max-width:1240px;padding-top:24px}#labels{display:grid;grid-template-columns:1fr 1fr;text-align:center;gap:2px;margin:0 0 7px}#labels b,.gold{color:var(--gold)}#labels b+ b,.green{color:var(--mint)}button,select{padding:6px 12px;font-size:13px}#replay,#compare{position:relative}#time{font-variant-numeric:tabular-nums}canvas{width:100%;height:100px;border-radius:6px;cursor:crosshair;touch-action:pan-y}#needle{pointer-events:none;position:absolute;top:0;bottom:6px;border-left:1px solid white;left:0}input{accent-color:var(--mint)}#seek,#divider{width:100%;margin:8px 0}
+#compare{max-height:68vh;aspect-ratio:750/824;overflow:hidden;border-radius:10px;cursor:ew-resize;touch-action:pan-y;--split:50%}#compare img{position:absolute;inset:0;pointer-events:none}#old{clip-path:inset(0 calc(100% - var(--split)) 0 0)}#dividerLine{position:absolute;top:0;bottom:0;left:var(--split);width:2px;background:#fffd}
+section{display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:start}section>*{min-width:0}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{font-size:13px;text-align:right;padding:8px 6px;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{white-space:normal;text-align:left;color:#c3dce4}th{color:var(--soft)}td:nth-child(3),th:nth-child(3){color:var(--mint);background:#10333d;font-weight:600}footer{margin-top:24px;padding-top:12px;border-top:1px solid var(--line);font-size:13px;color:var(--soft)}.fine{font-size:13px}article{gap:12px;margin:12px 0}article div{padding:8px 0}article strong{font-size:clamp(19px,2.1vw,28px)}#legend{font-size:13px}#legend span{white-space:nowrap}details{margin-top:16px}summary{cursor:pointer;color:var(--mint)}
+@media(max-width:740px){article{grid-template-columns:repeat(2,1fr);gap:5px}main{padding:14px}section{grid-template-columns:1fr}#compare{margin:auto}th,td{font-size:12px}select{max-width:100%}}
+</style></head>
+<body><main>
+<header><div><small>RIGS V6 &nbsp; / &nbsp; CHURCH RUIN &nbsp; / &nbsp; PC STEREO</small><h1>Detail in motion</h1></div><b>750 × 824 per eye &nbsp; / &nbsp; 50–62.5k splats</b></header>
+<article id="kpis"></article>
+<div id="labels"><b>Detail &nbsp; · &nbsp; baseline</b><b>Flow &nbsp; · &nbsp; new</b></div>
+<video id="film" playsinline muted loop preload="auto" src="walk.mp4" aria-label="Synchronized approach to the grass corner, Detail on the left and Flow on the right"></video>
+<input id="seek" type="range" min="0" max="359" value="0" aria-label="Replay frame">
+<div class="tools"><button id="play">Play approach</button><button id="corner">Grass corner</button><button id="worst">Largest local change</button><select id="speed" aria-label="Replay speed"><option value="1">1× speed</option><option value=".5">½ speed</option><option value=".25">¼ speed</option></select><b id="time">0.00 / 10 s</b><a href="walk.mp4">Open MP4</a></div>
+<p class="fine">Watch the join between grass and stone as the camera moves in and out. Click the replay to pause. In Unity select Flow and press G to inspect the corner, then switch to Detail without moving.</p>
+<div class="tools" id="legend"><b>Largest local brightness change per update</b><span><b class="gold">━ Detail</b>&emsp;<b class="green">━ Flow</b></span></div>
+<div id="replay"><canvas id="chart" width="1440" height="160" aria-label="Brightness change timeline"></canvas><div id="needle"></div></div>
+<p class="fine" id="chartText"></p>
+<section><div><h2>Inspect the original frames</h2>
+<div class="tools"><select id="pose" aria-label="View"><option value="W360">Approach midpoint</option><option value="5">Settled grass corner</option><option value="4">Tower base</option><option value="0">Tower stone</option><option value="1">West wall</option><option value="2">Arches</option><option value="3">East wall</option><option value="R-1">Tower exterior</option><option value="R431">Nave</option><option value="R1007">Courtyard</option><option value="R1583">Return</option></select><label><input id="ref" type="checkbox" disabled> Full scan on left</label></div>
+<div id="compare" style="margin-top:12px"><img id="new" alt="Flow"><img id="old" alt="Detail or full reference"><div id="dividerLine"></div></div>
+<input type="range" min="0" max="100" value="50" id="divider" aria-label="Image split">
+<div class="tools"><button id="before">Detail</button><button id="both">Split</button><button id="after">Flow</button></div>
+</div><div><h2>Approach · 720 updates</h2><table><thead><tr><th>Left eye unless marked</th><th>Detail</th><th>Flow</th></tr></thead><tbody id="approach"></tbody></table>
+<h2>Wider route · 25 seconds</h2><table><thead><tr><th>Left eye unless marked</th><th>Detail</th><th>Flow</th></tr></thead><tbody id="route"></tbody></table></div></section>
+<h2>How much comes from page changes?</h2>
+<p class="fine">This second run recalculates both images with the same camera, depth sorting and view-dependent color. Both runs selected the same counts as their normal replays at every frame. This isolates page replacements and fades. No Flow sample in the measured crop changed by over 20 brightness levels in this test. The table counts pixels changing per update in the central 90% of the left eye.</p>
+<div class="scroll"><table><thead><tr><th>Page changes and fades only</th><th>Detail</th><th>Flow</th></tr></thead><tbody id="isolated"></tbody></table></div>
+<p class="fine"><a href="Corner/isolation.json">Both eyes at the corner</a> · <a href="Route/isolation.json">Both eyes on the wider route</a></p>
+<h2>How Flow handles swaps</h2>
+<p>A shared depth estimate gives closer surfaces priority. The cache keeps room for incoming pages and holds both versions while they blend. Each splat compensates for overlapping opacity to reduce dark pulses during the transition. The two presets use the same 2.07 GB scan.</p>
+<p id="verdict"></p>
+<details><summary>Test method and limits</summary>
+<p>Unity rendered stereo at 750 × 824 per eye on PC, with a simulated 72 Hz timeline and controlled local reads. The replay shows every other left-eye frame at 36 fps. Measurements use the uncompressed frames. Real headset performance and network delivery remain untested.</p>
+<p>At each camera pose the test draws the previous selection and the updated selection. It measures the brightness difference inside the central 90% of the width and height. Lighting, depth sorting and page changes can all contribute. The graph shows the largest average absolute difference in a 32 × 32 patch at each step. The table gives its 95th percentile. Lower is steadier.</p>
+<p>The approach includes 720 steps. The wider route includes 1,792 ordinary updates, excluding four abrupt turns and their immediate successors. Both tests also sample the right eye every sixth frame. Edge contrast measures how much of the original gradient remains at strong reference edges. The adjacent jump compares relative sharpness between neighboring textured 48 × 48 tiles. Close scores use six fixed poses. Wider scores use five matched frames.</p>
+<p>Raw results &nbsp; <a href="../DetailPC/Walk/Control.json">Detail walk</a> · <a href="../DetailPC/Walk/Flow.json">Flow walk</a> · <a href="../Steady/Refit.json">Detail route</a> · <a href="../Steady/Flow.json">Flow route</a> · <a href="../DetailPC/Flow-quality.json">Flow close-ups</a></p></details>
+<footer><span><a href="https://superspl.at/scene/2a91c8c0">Church ruin (24M SH2)</a> by cows · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a> · converted and rendered locally</span></footer>
+</main><script src="stats.js"></script><script>
+const el=id=>document.getElementById(id), film=el('film'),[a,b]=flow;
+const value=(o,key)=>key.split('.').reduce((x,k)=>x[k],o),num=(v,d=0)=>v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+for(const [title,key,digits,sub] of [['Approach','walk.left.small',0,'Pixels changing by over 5 levels'],['Wider route','route.left.moving.small',0,'Pixels changing by over 5 levels'],['Corner sharpness','walk.corner.2',1,'% edge contrast while moving'],['Close-up sharpness','close.mean.2',1,'% edge contrast at rest']]){
+ const box=document.createElement('div');box.innerHTML='<b>'+title+'</b><strong>'+num(value(a,key),digits)+' → '+num(value(b,key),digits)+'</strong><span>'+sub+'</span>';el('kpis').append(box)}
+function table(id,rows){
+ for(const [t,k,n=0,u='',scale=1] of rows){let r=el(id).insertRow();r.insertCell().textContent=t;for(let obj of flow)r.insertCell().textContent=num(value(obj,k)*scale,n)+u}
+}
+table('approach',[['Worst patch · p95','walk.left.patch95',2],['Pixels changing by over 5 levels','walk.left.small',1],['Right eye · over 5 levels','walk.right.small',1],['Pixels changing by over 20','walk.left.large',2],['Peak count over 20','walk.left.peak'],['Mean absolute change','walk.left.mae',3],['Interrupted fades','walk.cut'],['Peak selection','walk.peak'],['Read through settle','walk.bytes',2,' MB',.000001],['Corner · largest sharpness jump','walk.corner.5',1,' pp'],['Corner · moving SSIM','walk.corner.1',4],['Six close-ups · SSIM','close.mean.1',4]]);
+table('route',[['Worst patch · p95','route.left.moving.patch95',2],['Pixels changing by over 5 levels','route.left.moving.small',1],['Right eye · over 5 levels','route.right.moving.small',1],['Pixels changing by over 20','route.left.moving.large',2],['Peak count over 20','route.left.moving.peak'],['Mean absolute change','route.left.moving.mae',3],['Interrupted fades','route.cut'],['Unblended changes','route.jumps'],['Peak selection','route.peak'],['Read through route','route.traffic',2,' MB'],['Edge contrast retained','route.quality.mean.2',2,'%'],['SSIM','route.quality.mean.1',4]]);
+table('isolated',[['Approach · over 5 levels','Corner.left.small',2],['Approach · peak over 20','Corner.left.peak'],['Approach · mean absolute change','Corner.left.mae',3],['Wider route · over 5 levels','Route.left.small',2],['Wider route · peak over 20','Route.left.peak'],['Wider route · mean absolute change','Route.left.mae',3]]);
+el('verdict').textContent='The larger brightness changes from page swaps fell sharply. Small changes still add up, and the mean absolute change rose. The largest spike on the wider route remained when the renderer also updated depth order and color. The replay is the best way to judge the result at the corner.';
+const canvas=el('chart'),ctx=canvas.getContext('2d'),maximum=Math.ceil(Math.max(...a.curve,...b.curve));
+ctx.fillStyle='#04171e';ctx.fillRect(0,0,1440,160);
+for(let s=1;s<10;s++){ctx.fillStyle='#204453';ctx.fillRect(s*144,0,1,160)}
+for(let i=0;i<2;i++){
+ ctx.strokeStyle=['#ffca76','#82edcd'][i];ctx.lineWidth=2;ctx.beginPath();
+ flow[i].curve.forEach((v,j)=>ctx.lineTo(j*2+1,158-v/maximum*154));ctx.stroke();
+}
+el('chartText').textContent='Choose a point to seek. Each line tracks the most changed 32 × 32 patch at each step, from 0 to '+maximum+' luma levels. Lower is steadier.';
+function sync(){
+ const t=film.currentTime;el('time').textContent=t.toFixed(2)+' / 10 s';
+ el('seek').value=Math.floor(t*36);el('needle').style.left=t*10+'%';
+}
+function tick(){sync();if(!film.paused)requestAnimationFrame(tick)}
+function jump(i){film.pause();film.currentTime=Math.max(0,Math.min(359,Math.floor(i)))/36+.002;sync()}
+film.onplay=()=>{el('play').textContent='Pause';tick()};film.onpause=()=>el('play').textContent='Play approach';
+film.onclick=el('play').onclick=()=>film.paused?film.play():film.pause();
+el('seek').oninput=e=>jump(+e.target.value);el('speed').onchange=e=>film.playbackRate=+e.target.value;
+el('corner').onclick=()=>jump(180);el('worst').onclick=()=>jump(b.curve.indexOf(Math.max(...b.curve))/2);
+canvas.onclick=e=>jump(360*e.offsetX/canvas.clientWidth);
+function choose(){
+ const v=el('pose').value,w=v[0]=='W',r=v[0]=='R',n=w||r?v.slice(1):v,path=r?'../Steady/':w?'../DetailPC/Walk/':'../DetailPC/';
+ el('ref').disabled=w;if(w)el('ref').checked=false;
+ const ref=el('ref').checked;
+ el('old').src=path+(ref?'ref':w?'Control':'Refit')+n+'.png';
+ el('new').src=path+'Flow'+n+'.png';el('before').textContent=ref?'Full scan':'Detail';
+}
+el('ref').onchange=el('pose').onchange=choose;choose();
+function split(v){el('divider').value=v;el('compare').style.setProperty('--split',v+'%')}
+el('before').onclick=()=>split(100);el('after').onclick=()=>split(0);el('both').onclick=()=>split(50);el('divider').oninput=e=>split(e.target.value);
+const box=el('compare');function drag(e){const rect=box.getBoundingClientRect();split(Math.max(0,Math.min(100,(e.clientX-rect.left)/rect.width*100)))}
+box.onpointerdown=e=>{box.setPointerCapture(e.pointerId);drag(e)};box.onpointermove=e=>{if(box.hasPointerCapture(e.pointerId))drag(e)};
+</script></body></html>

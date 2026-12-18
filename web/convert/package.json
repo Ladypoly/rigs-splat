@@ -1,0 +1,13 @@
+{
+  "private": true,
+  "description": "Browser RIGS converter. Only needed to rebuild vendor/formats.mjs; the page itself has no build step.",
+  "type": "module",
+  "devDependencies": {
+    "@playcanvas/splat-transform": "3.13.1",
+    "playcanvas": "2.25.0",
+    "esbuild": "0.28.2"
+  },
+  "scripts": {
+    "vendor": "esbuild formats.mjs --bundle --format=esm --platform=browser --external:node:* --external:webgpu --minify --legal-comments=none --outfile=vendor/formats.mjs && node -e \"require('fs').copyFileSync('node_modules/@playcanvas/splat-transform/lib/webp.wasm','vendor/webp.wasm')\""
+  }
+}

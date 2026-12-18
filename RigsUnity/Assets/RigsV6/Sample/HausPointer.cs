@@ -15,7 +15,6 @@ namespace RigsV6
         readonly bool[] held={true,true};
         readonly bool[] logged=new bool[2];
         int active=1;
-        public static readonly Color32 Amber=new Color32(255,201,101,255);
         public HausPointer(PerchViewer owner,Transform root,Material mat){
             viewer=owner;panel=root;
             var node=new GameObject("Aim ray",typeof(MeshFilter),typeof(MeshRenderer));
@@ -31,7 +30,7 @@ namespace RigsV6
             var tri=new int[6+6*Segments];
             for(int i=0;i<verts.Length;i++){
                 uv[i]=Vector2.left;
-                colors[i]=i<4?new Color32(131,248,222,255):i<Segments+5?new Color32(6,23,29,255):Amber;
+                colors[i]=i<4?AltTheme.TealBright:i<Segments+5?AltTheme.Deep:AltTheme.Porcelain;
             }
             tri[0]=0;tri[1]=1;tri[2]=2;tri[3]=0;tri[4]=2;tri[5]=3;
             for(int k=0;k<2;k++)for(int j=0;j<Segments;j++){
@@ -42,11 +41,13 @@ namespace RigsV6
         }
         public void Reset(){held[0]=held[1]=true;renderer.enabled=false;}
         public void Dispose()=>Object.Destroy(mesh);
+        // Shared with the menu layout. Targets are two per row.
+        internal const int Rows=5;
+        internal const float RowHalf=33,Side=416,Top=329,Bottom=-258;
+        internal static float RowY(int i)=>171-i*74;
         public static int Hit(Vector2 q){
-            if(q.y>=-258&&q.y<=-178&&Mathf.Abs(q.x)<=382&&Mathf.Abs(q.x)>=10)
-                return q.x<0?6:7;
-            for(int i=0;i<3;i++){
-                if(Mathf.Abs(q.y-(126-i*90))>40)continue;
+            for(int i=0;i<Rows;i++){
+                if(Mathf.Abs(q.y-RowY(i))>RowHalf)continue;
                 if(q.x>=-174&&q.x<=-86)return 2*i;
                 if(q.x>=294&&q.x<=382)return 2*i+1;
             }
@@ -93,7 +94,7 @@ namespace RigsV6
             Vector3 dir=panel.InverseTransformDirection(ray.direction);
             float distance=dir.z>.01f?-a.z/dir.z:-1;
             var end=a+dir*(distance>0&&distance<2400?distance:720f);
-            bool inside=distance>0&&distance<2400&&Mathf.Abs(end.x)<=416&&Mathf.Abs(end.y)<=284;
+            bool inside=distance>0&&distance<2400&&Mathf.Abs(end.x)<=Side&&end.y>=Bottom&&end.y<=Top;
             var result=new Aim{tracked=true,click=down&&!held[hand],inside=inside,start=a,end=end,target=inside?Hit(end):-1};
             held[hand]=down;return result;
         }
