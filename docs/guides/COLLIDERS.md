@@ -2,21 +2,39 @@
 
 Investigated on 18 December 2026 with the Church scan. Nothing is built into the converters or the player yet.
 
-**Recommendation:** add a **Make collider** option to both converters. It builds a collision mesh from the 1.5-million-splat detail level that the converter already makes, reduces it, and stores it in the archive. For the churchyard alone, 15,000 triangles are enough. The whole 60 m surroundings need about 100,000. The player then creates the Unity colliders by itself.
+**Recommendation:** add a **Make collider** option to both converters. It makes **one simplified mesh**, used by one Unity mesh collider. For the Church and its yard, 5,000 triangles are enough.
 
-![Church splats above, the 100,000-triangle collider below](../images/collider-church.webp)
+![Church splats, and the single collider mesh with 5,000 and 3,000 triangles](../images/collider-one-mesh.webp)
 
-## What to build
+## One simple mesh
+
+Reducing the raw collision mesh directly keeps bumps from stone, gravel and plants. Smoothing it first gives a similar fit with a third of the triangles:
+
+1. Sample the distance to the raw collision mesh on a 10 cm grid.
+2. Fill everything under the ground and all closed spaces inside walls, so no hidden faces remain. Remove loose parts under 1 m³.
+3. Blur the distances slightly (0.8 cells) and extract a new surface.
+4. Reduce that surface with meshoptimizer.
+
+The smoothing and new surface took about 5 s on top of making the raw mesh, and the reduction under 1 s.
+
+| One mesh, 28 × 26 m churchyard | Typical error | Invisible obstacle | Gap | Loading in Unity on PC |
+| --- | ---: | ---: | ---: | ---: |
+| Before: 15,000 triangles, not smoothed | 6.2 cm | 2.1% | 1.4% | 7.4 ms |
+| **Smoothed, 5,000 triangles** | 5.8 cm | 1.9% | 4.2% | 2.3 ms |
+| Smoothed, 3,000 triangles | 7.6 cm | 2.8% | 4.9% | 1.0 ms |
+
+Loading was measured on the same meshes before one last cleanup of small loose parts. Smoothing drops thin things such as twigs, which is part of the larger gap figure. With 3,000 triangles, doorways and gravestones get noticeably rougher. In an earlier variant, 1,000 triangles closed most of the walkable area. Not tested on Quest 2 or on another scan.
+
+## Making the raw mesh
 
 1. **Crop.** Use the box that holds 2 to 98% of the splats on each axis, plus a 10% margin. Church has stray splats up to 27 km away, and the uncropped scan was still in its first step when stopped after 100 s. On Church this rule gives nearly the 60 × 20 × 60 m test box. Let the user make the box smaller.
 2. **Voxelize at 5 cm, opacity 0.5, then fill below the floor and keep only the space a person can reach.** [SplatTransform 3.13.1](https://developer.playcanvas.com/user-manual/splat-transform/collision/) does this. It is MIT licensed and both converters already use it to read files.
-3. **Reduce** with [meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT, WebAssembly), which runs in Node.js and browsers. It took 2 to 3 s.
-4. **Split into 8 m pieces** so that no single collider takes long to load.
-5. **Save in the archive**, with a `.glb` copy for editing in Blender. The current player rejects archives with extra data, so this needs a new header field and a player update first.
+3. **Smooth and reduce to one mesh** as described above, with [meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT, WebAssembly), which runs in Node.js and browsers.
+4. **Save in the archive**, with a `.glb` copy for editing in Blender. The current player rejects archives with extra data, so this needs a new header field and a player update first.
 
 The user needs three settings at most: on or off, the box, and one point in open space where a person can stand. The point defaults to the scan's origin, which worked for Church but will not suit every scan.
 
-## Results on Church
+## Earlier results without smoothing
 
 The reference is the visible surface in 478,078 view rays from 40 head-height positions. "Invisible obstacle" means the collider is over 25 cm in front of what you see. "Gap" means it is over 25 cm behind.
 
