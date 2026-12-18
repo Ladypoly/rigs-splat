@@ -1,12 +1,51 @@
 # Colliders that fit a splat scan
 
-Investigated on 18 December 2026 with the Church scan. Nothing is built into the converters or the player yet.
+**Make collider** in the [browser converter](../../web/convert/README.md#collider) adds one simplified mesh to the archive, with 5,000 triangles by default. The [RIGS Player](../../packages/RigsPlayer/README.md#collider) (0.1.6) turns it into one `MeshCollider`. The Unity converter cannot make colliders yet.
 
-**Recommendation:** add a **Make collider** option to both converters. It makes **one simplified mesh**, used by one Unity mesh collider. For the Church and its yard, 5,000 triangles are enough.
+![Church splats above, and the collider made by the converter below](../images/collider-converter.webp)
+
+## Results
+
+Church converted from all 23.9M splats, 27.6 × 27.6 m picked automatically, on 18 December 2026:
+
+| | Converter, 5,000 triangles |
+| --- | ---: |
+| Typical error | 3.9 cm |
+| Within 10 cm | 82% |
+| Invisible obstacle (over 25 cm in front of what you see) | 0.9% |
+| Gap (over 25 cm behind what you see) | 4.9% |
+| Ground error, typical / 95th percentile | 3.3 cm / 19 cm |
+| Ground a person-sized capsule can reach | 517 m² |
+| Added to the archive | 60 KB |
+
+Archives of Church, Haus (a house and garden) and Lioness (a single object) opened in the player on a PC, and all test rays hit the mesh where the file puts it. The fit was measured on Church only; the other two were checked by eye. Lioness follows the shape closely. Haus has solid ground, but its fence and trees are rough and some small faces point the wrong way.
+
+## How it is made
+
+`web/convert/collider.mjs` runs on the processor, without a graphics card:
+
+1. **Pick the area.** A single object or a closed room is covered whole. An open scene gets a square around its middle, 1.6 times as wide as the circle that holds half of the splats. The user can set the width instead.
+2. **Add up how solid the splats are** on a grid of up to 12 million cells, about 10 cm each on Church.
+3. **Clean up.** Remove floating parts, fill the ground downwards and across gaps, and fill closed spaces inside walls, so few hidden faces remain.
+4. **Smooth, make a surface, and move it** back to the middle of the splat layer.
+5. **Reduce it** with [meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT).
+
+The mesh is stored in the archive header as `collider`, with 16-bit positions and indices. Players before 0.1.6 ignore that field.
+
+## Limits
+
+- Not tested on Quest 2. Closed rooms are not tested either.
+- Outside the area there is no collider, so people can fall off the edge.
+- Plants are solid, and thin things such as twigs and railings are often missing.
+- It does not follow animated clips.
+
+---
+
+The rest of this page is the investigation that led here, from the same day. Its meshes came from an earlier method, so its numbers differ.
+
+## First version of the single mesh
 
 ![Church splats, and the single collider mesh with 5,000 and 3,000 triangles](../images/collider-one-mesh.webp)
-
-## One simple mesh
 
 Reducing the raw collision mesh directly keeps bumps from stone, gravel and plants. Smoothing it first gives a similar fit with a third of the triangles:
 
@@ -90,18 +129,6 @@ Unity 6000.3.21f1 on the PC, static `MeshCollider`, mesh made from all splats:
 
 The headset was not used. Quest 2 times will be higher and need a test. Preparing can run off the main thread with `Physics.BakeMesh`. The 100,000-triangle mesh is 1.8 MB before compression, against 2 GB for the Church archive.
 
-## Fitting it into the converters
-
-| | Browser converter | Unity converter |
-| --- | --- | --- |
-| Works today? | Yes, tested in the app's built-in browser with WebGPU: 7 s at 10 cm (1.3M splats), 25 s at 5 cm (3.6M splats) | Not yet. The plugin leaves out the WebGPU module that SplatTransform needs. |
-| What is missing | Bundling `writeVoxel`, a WebGPU device and meshoptimizer | The Windows WebGPU files (33 MB unpacked), or our own voxelizer in C# |
-| Without a usable GPU | No collider; convert as usual and say so | Same |
-
-Start with SplatTransform in both, because it is tested and gives both the same mesh. One risk: it lost the graphics device in 2 of 15 runs on the RTX 4090, once with 20 cm voxels on all splats and once while isolating the main object on the uncropped scan. It never happened with the reduced level (5 runs), but the converter must retry and must never fail a conversion over it.
-
-The processor-only prototype is the fallback plan. It needs no GPU and had the fewest invisible obstacles, but its gaps must come down first, and C# and JavaScript versions would both have to be maintained.
-
 ## Options not recommended
 
 - **Surface reconstruction (SuGaR, 2DGS, MILo):** these retrain or regularize the scan and generally need the original photos, which a converter does not have.
@@ -109,9 +136,9 @@ The processor-only prototype is the fallback plan. It needs no GPU and had the f
 - **Boxes or convex pieces for the whole scan:** tested above. Right for objects that move, worse for buildings.
 - **One collider per splat:** far too many, and faint splats would become solid.
 
-## Limits of this test
+## Limits of the investigation
 
-- One outdoor scan. Closed rooms need SplatTransform's `--voxel-external-fill` instead of the floor fill, so the converter needs an indoor or outdoor choice or a way to detect it.
+- One outdoor scan. Closed rooms need SplatTransform's `--voxel-external-fill` instead of the floor fill, which was not tried.
 - The 1.5M level came from the sharpened Church archive. Levels from a normal conversion are not tested.
 - The sizes assume 1 unit is 1 m, which fits the parked cars in Church. Scans at another scale need the voxel size scaled too.
 - The 2 to 98% rule was checked against the splat positions, but the meshes were made with the fixed box.

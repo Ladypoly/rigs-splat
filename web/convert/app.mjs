@@ -19,10 +19,15 @@ drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('
 function show(html, bad) { result.innerHTML = html; result.className = bad ? 'bad' : ''; result.style.display = 'block'; }
 function text(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
 
+$('collider').addEventListener('change', e => { $('colliderRow').hidden = !e.target.checked; });
+
 go.addEventListener('click', async () => {
   const scale = Number($('scale').value);
   if (!file) return;
   if (!(scale > 0)) { show('Scale must be above zero.', true); return; }
+  const collider = $('collider').checked ? {triangles: Number($('triangles').value), area: Number($('area').value) || 0} : null;
+  if (collider && !(collider.triangles >= 100 && collider.triangles <= 50000)) { show('Use 100 to 50,000 triangles for the collider.', true); return; }
+  if (collider && collider.area < 0) { show('The collider area cannot be negative.', true); return; }
   const outName = file.name.replace(/\.[^.]+$/, '') + '.rigs';
   let handle = null;
   // Chrome and Edge write straight to disk, so large spatial archives never sit in memory.
@@ -52,9 +57,10 @@ go.addEventListener('click', async () => {
       <dt>Splats</dt><dd>${count(r.splats)}${r.skipped ? ` (${count(r.skipped)} unusable left out)` : ''}</dd>
       <dt>Levels</dt><dd>${r.levels.map(count).join(' · ')}</dd>
       <dt>Harmonics</dt><dd>${r.harmonics} coefficients</dd>
+      ${r.collider ? `<dt>Collider</dt><dd>${r.collider.triangles ? `${count(r.collider.triangles)} triangles, ${r.collider.size.map(v => +v.toPrecision(3)).join(' × ')} units` : 'No surface found, left out'}</dd>` : ''}
       <dt>Time</dt><dd>${r.seconds.toFixed(1)} s</dd></dl>`);
   };
   worker.onerror = e => { show('The converter stopped: ' + text(e.message || 'unknown error'), true); worker?.terminate(); worker = null; go.disabled = !file; stop.disabled = true; };
-  worker.postMessage({type: 'start', file, handle, scale});
+  worker.postMessage({type: 'start', file, handle, scale, collider});
 });
 stop.addEventListener('click', () => { worker?.postMessage({type: 'cancel'}); stop.disabled = true; stage.textContent = 'Cancelling'; });

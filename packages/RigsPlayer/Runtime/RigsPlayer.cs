@@ -42,6 +42,8 @@ namespace RigsV6
         [SerializeField] DetailPriority detailPriority;
         [Tooltip("On a headset, lower the URP render scale while a clip is open.")]
         [SerializeField] bool adaptiveResolution=true;
+        [Tooltip("Add the collision mesh of the archive as a mesh collider, if it has one.")]
+        [SerializeField] bool createCollider=true;
         [Tooltip("Use the finest records of surface clips and small scans on desktop. Mobile always uses the mobile level.")]
         [SerializeField] bool loadFineDetail=true;
         [Tooltip("Detail pages kept on the GPU for surface clips.")]
@@ -71,6 +73,8 @@ namespace RigsV6
                 return new Bounds(m.MultiplyPoint3x4(gpu.clip.Center),size);
             }
         }
+        /// <summary>The collider made from the archive. Null without a collision mesh, and for a few frames after <see cref="Loaded"/>.</summary>
+        public MeshCollider Collider=>solid?.Collider;
         /// <summary>Detail pages on the GPU.</summary>
         public int ResidentPages=>gpu?.clip.spatial?.Resident??network?.Resident??0;
         /// <summary>Bytes downloaded for this clip. Zero for local files and embedded clips.</summary>
@@ -87,6 +91,8 @@ namespace RigsV6
         public DetailPriority DetailPriority{get=>detailPriority;set=>detailPriority=value;}
         /// <summary>Lets the player lower the URP render scale on mobile while a clip is open. This affects the whole view.</summary>
         public bool AdaptiveResolution{get=>adaptiveResolution;set=>adaptiveResolution=value;}
+        /// <summary>Adds the collision mesh of the archive as one <see cref="MeshCollider"/> on a child object. Archives without one ignore it.</summary>
+        public bool CreateCollider{get=>createCollider;set=>createCollider=value;}
         /// <summary>Finest records of surface clips and small scans, desktop only. Changing it reopens those clips.</summary>
         public bool LoadFineDetail{get=>loadFineDetail;set=>loadFineDetail=value;}
         /// <summary>Detail pages kept on the GPU for surface clips, 1 to 160. Changing it reopens those clips.</summary>
@@ -120,6 +126,7 @@ namespace RigsV6
         internal RigsStream network;
         internal RigsGpu gpu;
         internal AutoQuality auto;
+        RigsCollider solid;
         AdaptiveResolution resolution;
         internal static readonly List<RigsPlayer> Active=new List<RigsPlayer>();
         int frame,openSlots;
@@ -208,6 +215,11 @@ namespace RigsV6
                 else if(d.animated!=null)d.animated.Visible=quality==RigsQuality.Fixed?visibleBudget:int.MaxValue;
             }
         }
+        void Solid(){
+            if(createCollider&&solid==null&&gpu.clip.solidVertices!=null)solid=new RigsCollider(transform,gpu.clip);
+            else if(!createCollider&&solid!=null){solid.Dispose();solid=null;}
+            solid?.Update();
+        }
         void StopControl(){resolution?.Dispose();resolution=null;auto=null;PipelineScale.Release(this);}
         void Fail(Exception e){
             Release();
@@ -228,6 +240,7 @@ namespace RigsV6
             }
             if(Stale()){Open(frame);return;}
             if(applied!=(quality,adaptiveResolution,visibleBudget))Control();
+            Solid();
             var pages=gpu.clip.spatial;
             if(pages!=null){
                 if(pages.Flow)pages.Priority=detailPriority;
@@ -295,6 +308,7 @@ namespace RigsV6
 #endif
         void Release(){
             if(gpu!=null)StopControl();
+            solid?.Dispose();solid=null;
             Active.Remove(this);
             network?.Dispose();network=null;
             gpu?.Dispose();gpu=null;

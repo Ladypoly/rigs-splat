@@ -1,6 +1,6 @@
 # Browser RIGS converter
 
-`index.html` turns a Gaussian splat file into a `.rigs` archive inside the browser. Nothing is uploaded. It is a port of the Unity converter (`packages/RigsConverter/Editor/Core`), so both write the same archives.
+`index.html` turns a Gaussian splat file into a `.rigs` archive inside the browser. Nothing is uploaded. It is a port of the Unity converter (`packages/RigsConverter/Editor/Core`), so both write the same archives. Only this one can add a collider.
 
 ## Use it
 
@@ -20,11 +20,21 @@ Then open http://localhost:8000 in Chrome or Edge, drop a file and press **Conve
 
 Scans from 750,000 splats become `spatial-gs-1` archives with every splat in the finest level. Smaller scans become `static-gs-1` with the 200,000 and 50,000 splat tiers. Sharpening is not available in the browser.
 
+## Collider
+
+**Make collider** adds one simplified mesh to the archive, for one Unity `MeshCollider`. The [RIGS Player](../../packages/RigsPlayer/README.md#collider) creates it when the scan opens. Older players ignore it.
+
+- **Triangles:** 5,000 by default.
+- **Area width:** the side of the square to cover, in scan units after scaling, around the middle of the scan. Empty means automatic: a whole object or room, or the middle of an open scene. Outside the area there is nothing to stand on.
+
+It adds about 60 KB, and took 4 to 7 seconds in most tests. [How well it fits, and what is not tested](../../docs/guides/COLLIDERS.md).
+
 ## How it works
 
 - `source.mjs` reads PLY and SPLAT rows in 64k-row chunks (port of `SplatSource.cs`).
 - `pack.mjs` reads every position once, splits the scan into 256–16,384 cells at the median, then reads the file again for each batch of cells that fits in 512 MB. A 24M-splat scan reads the file about eight times. This keeps memory to about 16 bytes per splat plus the batch.
 - `core.mjs` has the merging, ordering and record encoding (ports of `SplatMerge.cs` and `RigsPacker.cs`). `cell-worker.mjs` runs it on all processor cores but one, up to eight.
+- `collider.mjs` makes the collision mesh on the processor, from the third detail level (about 2 million splats for a 24M scan). `vendor/meshopt_simplifier.mjs` reduces it.
 - Finest pages wait in the browser's private storage (OPFS) until the page directory is known, then are copied into the archive.
 
 ## Checks
@@ -32,14 +42,14 @@ Scans from 750,000 splats become `spatial-gs-1` archives with every splat in the
 `node.mjs` runs the same code from the command line (Node 22):
 
 ```powershell
-node web/convert/node.mjs scene.ply scene.rigs [scale]
+node web/convert/node.mjs scene.ply scene.rigs [scale] [--collider 5000] [--area 20]
 ```
 
 On 18 December 2026 the decompressed pages matched the Unity C# converter (built with .NET 8 outside Unity) byte for byte on a 53,062-splat studio scan. On a 120,000-splat static and a 1.5M-splat spatial test scan, 2 and 8 bytes out of 6.4 MB and 160 MB differed by one in the last bit of a float, from `Math.exp` rounding differently in .NET and JavaScript. Headers and page boxes were identical. The page in headless Chrome 160 wrote exactly the same file as `node.mjs` for PLY, SPZ, SOG and the 1.5M spatial scan. Speed on 4 cores: 1.5M splats in 7–9 s, similar to the C# version. A 23.9M-splat church scan (3.64 GB PLY) converted in 82 and 85 s in two runs of headless Edge on the development PC. That output was not compared with the Unity one.
 
 ## Hosted copy
 
-The page runs at https://rigs-convert.bonto.page. `server/index.js` serves it with Node and no dependencies, and only answers for the files in its list. On Bonto, `server/index.js` and `server/package.json` sit at the top and the page files in `public/`. Bonto refused the 5.9 MB `vendor/formats.mjs`, so it is uploaded in 900,000-byte parts that the server joins at startup. Restart the app after uploading, because the server reads the files once.
+The page runs at https://rigs-convert.bonto.page. It does not have **Make collider** yet. `server/index.js` serves it with Node and no dependencies, and only answers for the files in its list. On Bonto, `server/index.js` and `server/package.json` sit at the top and the page files in `public/`. Bonto refused the 5.9 MB `vendor/formats.mjs`, so it is uploaded in 900,000-byte parts that the server joins at startup. Restart the app after uploading, because the server reads the files once.
 
 The colours and shapes follow the [AltVR branding](https://altvr.app/branding). The fonts in `brand/` are bundled under the OFL (`brand/OFL.txt`).
 
@@ -51,6 +61,6 @@ npm install
 npm run vendor
 ```
 
-Licences of the bundled code are in `vendor/LICENSES.txt` (SplatTransform and the PlayCanvas engine are MIT, SPZ is MIT).
+Licences of the bundled code are in `vendor/LICENSES.txt` (SplatTransform and the PlayCanvas engine are MIT, SPZ and meshoptimizer are MIT).
 
 When the Unity converter's merging or packing changes, port the change to `core.mjs` and `pack.mjs` and compare outputs again.

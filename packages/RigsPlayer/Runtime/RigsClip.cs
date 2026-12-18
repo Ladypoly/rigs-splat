@@ -15,6 +15,13 @@ namespace RigsV6
             public bool mobile;
             public float minDensity;
         }
+        // One triangle mesh for physics, in the space of the splats, with outward faces counter-clockwise.
+        // Vertices are three ushort steps from "low", triangles are ushort indices, both little endian in base64.
+        [Serializable] public sealed class Collision
+        {
+            public float[] low,step;
+            public string vertices,triangles;
+        }
         [Serializable] public sealed class Header
         {
             public string profile,codec,space;
@@ -26,6 +33,7 @@ namespace RigsV6
             public float[] center, low, step, axes;
             public int[] tiers, sizes, layers, keyframes, atlas;
             public Tree hierarchy;
+            public Collision collider;
         }
         public Header info;
         public bool dense;
@@ -37,6 +45,8 @@ namespace RigsV6
         internal SpatialCache spatial;
         internal int frameOffset;
         internal RigsAnimatedClip animated;
+        internal Vector3[] solidVertices;
+        internal int[] solidTriangles;
         public bool Movie=>info.profile=="frame-gs-1"||animated!=null;
         public bool IsStatic=>Movie||info.profile=="static-gs-1"||spatial!=null;
         public int Groups => (info.count+63) / 64;
@@ -103,8 +113,8 @@ namespace RigsV6
                 Buffer.BlockCopy(source.Read(movie.frameOffset,size),0,movie.records,0,size);
                 return movie;
             }
-            if(h.profile=="spatial-gs-1")return SpatialCache.Open(h,source,12+header,source?.Size??length,fullCache);
-            if(h.profile=="static-gs-1")return ReadStatic(h,local,source,12+header,length,dense);
+            if(h.profile=="spatial-gs-1")return SpatialCache.Open(h,source,12+header,source?.Size??length,fullCache).ReadCollider();
+            if(h.profile=="static-gs-1")return ReadStatic(h,local,source,12+header,length,dense).ReadCollider();
             Check(string.IsNullOrEmpty(h.profile)&&h.hierarchy!=null);
             var tree=h.hierarchy;
             Check(tree.mobile && tree.cluster==64 && tree.page==16 && h.count>0 && h.count<=200000 && h.count%64==0 &&
@@ -139,6 +149,21 @@ namespace RigsV6
             }
             for(int t=0;t<h.frames;t++)reader.Bounds(t);
             return clip;
+        }
+        RigsClip ReadCollider(){
+            var c=info.collider;
+            if(c==null||string.IsNullOrEmpty(c.vertices))return this;
+            Check(c.low?.Length==3&&c.step?.Length==3&&Array.TrueForAll(c.low,float.IsFinite)&&
+                Array.TrueForAll(c.step,s=>s>0&&float.IsFinite(s*65535))&&!string.IsNullOrEmpty(c.triangles));
+            byte[] v=null,t=null;
+            try{v=Convert.FromBase64String(c.vertices);t=Convert.FromBase64String(c.triangles);}catch(FormatException){Check(false);}
+            int n=v.Length/6;
+            Check(v.Length%6==0&&n>=3&&n<=65535&&t.Length%6==0&&t.Length>=6);
+            solidVertices=new Vector3[n];solidTriangles=new int[t.Length/2];
+            for(int i=0;i<n;i++)for(int k=0;k<3;k++)solidVertices[i][k]=c.low[k]+c.step[k]*U16(v,6*i+2*k);
+            for(int i=0;i<solidTriangles.Length;i++)Check((solidTriangles[i]=U16(t,2*i))<n);
+            info.collider=null;
+            return this;
         }
         static RigsClip ReadStatic(Header h,byte[] local,RangeSource source,int start,int length,bool quality){
             Check(h.counts!=null&&h.counts.Length>=1&&h.counts.Length<=2&&h.sizes!=null&&h.counts.Length==h.sizes.Length);

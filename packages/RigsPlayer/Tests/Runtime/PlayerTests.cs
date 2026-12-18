@@ -67,6 +67,33 @@ namespace RigsV6.Tests
             Assert.Less(Vector3.Distance(player.Bounds.center,host.transform.position),.001f);
             Assert.AreEqual(1.18f,player.Bounds.size.z,.001f);
         }
+        [UnityTest] public IEnumerator ArchiveColliderStopsRays(){
+            host.transform.position=new Vector3(100,0,0);host.layer=4;
+            yield return Open(TestArchives.Static(5000,0,TestArchives.Ground()));
+            yield return Until(()=>player.Collider,"collider");
+            Assert.AreEqual(4,player.Collider.gameObject.layer);
+            Physics.SyncTransforms();
+            // The archive has radius 2 and is drawn 5.9 / 2 times as large.
+            Assert.IsTrue(Physics.Raycast(new Vector3(101,5,1),Vector3.down,out var hit,20));
+            Assert.AreEqual(player.Collider,hit.collider);
+            Assert.AreEqual(-2.95f,hit.point.y,.001f);
+            Assert.Greater(hit.normal.y,.99f);
+            player.CreateCollider=false;yield return null;yield return null;
+            Assert.IsFalse(player.Collider);
+            Assert.AreEqual(0,host.transform.childCount);
+            player.CreateCollider=true;
+            yield return Until(()=>player.Collider,"collider again");
+            yield return Open(TestArchives.Static(5000));
+            yield return null;
+            Assert.IsFalse(player.Collider);
+            Assert.AreEqual(0,host.transform.childCount);
+        }
+        [UnityTest] public IEnumerator BrokenColliderFails(){
+            LogAssert.Expect(LogType.Error,new Regex("RIGS cannot play this clip"));
+            player.Load(Save(TestArchives.Static(5000,0,TestArchives.Ground(9))));
+            yield return Until(()=>failure!=null,"failure");
+            Assert.IsFalse(player.Ready);
+        }
         [UnityTest] public IEnumerator PlaysSeeksAndStops(){
             foreach(var archive in new[]{TestArchives.Frames(),TestArchives.Curves(),TestArchives.Surface()}){
                 player.Pause();player.Loop=true;player.Speed=1;

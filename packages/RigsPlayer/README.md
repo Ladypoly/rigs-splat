@@ -60,9 +60,10 @@ public class ShowScan : MonoBehaviour
 | `DetailPriority` | `Balanced` | At once. `Range` refines further away, `Fov` towards the edges of the view. Spatial scans only. |
 | `AdaptiveResolution` | On | At once. See below. |
 | `LoadFineDetail` | On | Reopens surface clips and still scans. Desktop only. Spatial scans always stream full detail. |
+| `CreateCollider` | On | Within a few frames. Adds the archive's collision mesh, if it has one. See below. |
 | `DetailSlots` | 160 | Reopens surface clips. Fewer slots use less GPU memory. |
 
-Read-only: `Ready`, `Playing`, `Frame`, `FrameCount`, `FramesPerSecond`, `Bounds`, `ResidentPages` and `NetworkBytes`.
+Read-only: `Collider`, `Ready`, `Playing`, `Frame`, `FrameCount`, `FramesPerSecond`, `Bounds`, `ResidentPages` and `NetworkBytes`.
 
 `AdaptiveResolution` lowers the **render scale of your URP asset** on mobile while a clip is open, so it affects the whole view. For spatial scans it also turns foveated rendering up. The old values return when the clip closes. Turn it off if your app controls resolution itself. Desktop render scale is never changed.
 
@@ -81,6 +82,14 @@ The player reads the type from the archive, so there is nothing to choose.
 **Size:** at scale 1, scans and movies have a radius of 5.9 units around the object's position. Surface clips keep the size in the file. Use a uniform, positive scale.
 
 **Mobile** means any build where `Application.isMobilePlatform` is true.
+
+## Collider
+
+Archives made with **Make collider** in the [browser converter](../../web/convert/README.md#collider) carry one collision mesh, with 5,000 triangles by default. The player adds it as a single `MeshCollider` on a child object, on the same layer as the viewer. It follows the position, rotation and scale of the viewer.
+
+- `Collider` is null until Unity has prepared the mesh, a few frames after `Loaded`. Wait for it before you drop a character into the scan.
+- The collider suits things that stand still. Unity does not allow this kind of collider on a moving, non-kinematic Rigidbody.
+- The RIGS Converter for Unity cannot make colliders yet.
 
 ## Streaming
 

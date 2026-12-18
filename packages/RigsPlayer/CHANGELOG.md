@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6
+
+- Archives can carry one collision mesh, made with **Make collider** in the browser converter. The player adds it as a single `MeshCollider` on a child object. `CreateCollider` turns that off and `Collider` returns the component. Older players still open these archives and ignore the mesh.
+
 ## 0.1.5
 
 - Spatial scans: distant sky and trees no longer vanish in one frame while they still reach into the view. Distant cells also keep their level when the splat budget changes with head motion.

@@ -6,6 +6,7 @@ onmessage = async ({data}) => {
     const r = await runTask(data), transfer = [];
     if (r.rows) transfer.push(r.rows.buffer);
     if (r.fine) transfer.push(r.coarse.buffer, r.fine.buffer, ...r.pages.map(p => p.buffer));
+    if (r.solid) transfer.push(r.solid.buffer);
     postMessage({ok: r}, transfer);
   } catch (e) {
     postMessage({error: e.message || String(e)});

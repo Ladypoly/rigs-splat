@@ -31,6 +31,10 @@
   .row { display: flex; gap: 12px; align-items: center; margin: 20px 0; flex-wrap: wrap; }
   label.scale { color: var(--grey); font: 700 12px/1 var(--caps); letter-spacing: .04em; text-transform: uppercase; }
   input[type=number] { width: 100px; min-height: 44px; background: var(--chip); color: var(--porcelain); border: 1px solid var(--line); border-radius: 999px; padding: 6px 16px; font: inherit; }
+  label.check { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; cursor: pointer; }
+  label.check input { width: 20px; height: 20px; margin: 0; accent-color: var(--teal); }
+  .row[hidden] { display: none; }
+  .row small { flex-basis: 100%; color: var(--grey); font-size: 13px; }
   button { font: 700 14px/1 var(--caps); letter-spacing: .02em; text-transform: uppercase; min-height: 44px; border: 2px solid var(--teal-fill); border-radius: 999px; padding: 0 24px; cursor: pointer; background: var(--teal-fill); color: var(--porcelain); transition: background .15s, border-color .15s; }
   button:hover:enabled { background: #176b6e; border-color: var(--teal-bright); }
   button.secondary { background: transparent; border-color: var(--outline); }
@@ -74,9 +78,18 @@
   <div class="row">
     <label class="scale" for="scale">Scale</label>
     <input id="scale" type="number" value="1" min="0.0001" step="any">
+    <label class="check"><input id="collider" type="checkbox"> Make collider</label>
     <span style="flex:1"></span>
     <button id="go" disabled>Convert</button>
     <button id="stop" class="secondary" disabled>Cancel</button>
+  </div>
+
+  <div class="row" id="colliderRow" hidden>
+    <label class="scale" for="triangles">Triangles</label>
+    <input id="triangles" type="number" value="5000" min="100" max="50000" step="100">
+    <label class="scale" for="area">Area width</label>
+    <input id="area" type="number" min="0" step="any" placeholder="Auto">
+    <small>One mesh for a Unity mesh collider. Area width is the side of the square to cover, in scan units after scaling. Auto covers the middle of an open scene, or a whole object or room.</small>
   </div>
 
   <progress id="bar" max="1" value="0"></progress>

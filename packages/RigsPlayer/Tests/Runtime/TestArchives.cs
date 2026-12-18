@@ -69,7 +69,7 @@ namespace RigsV6.Tests
             }
             return points;
         }
-        internal static byte[] Static(int source=120000,int rest=0){
+        internal static byte[] Static(int source=120000,int rest=0,RigsClip.Collision collider=null){
             var blocks=new List<byte[]>();var counts=new List<int>{Math.Min(200000,source)};
             if(source>50000)counts.Add(50000);
             foreach(int n in counts){
@@ -83,7 +83,14 @@ namespace RigsV6.Tests
                 blocks.Add(Planes(Scan(points,.02f,rest),36+4*((rest+1)/2),Bytes(bounds,bounds.Length*4)));
             }
             return Join(new RigsClip.Header{profile="static-gs-1",codec="zlib-planes",space="PLY",frames=1,fps=1,rest=rest,
-                sourceCount=source,radius=2,center=new float[3],counts=counts.ToArray(),sizes=blocks.ConvertAll(b=>b.Length).ToArray()},blocks);
+                sourceCount=source,radius=2,center=new float[3],collider=collider,counts=counts.ToArray(),sizes=blocks.ConvertAll(b=>b.Length).ToArray()},blocks);
+        }
+        // A ground square one unit below the origin. Archives have y pointing down, and the face looks up.
+        internal static RigsClip.Collision Ground(ushort last=3){
+            var v=new ushort[]{0,0,0, 65535,0,0, 65535,0,65535, 0,0,65535};
+            var t=new ushort[]{0,1,2, 0,2,last};
+            return new RigsClip.Collision{low=new[]{-2f,1,-2},step=new[]{4f/65535,1f/65535,4f/65535},
+                vertices=Convert.ToBase64String(Bytes(v,24)),triangles=Convert.ToBase64String(Bytes(t,12))};
         }
         // 4 x 4 x 8 cells with a patch of surface in each.
         static byte[] Spatial(){
