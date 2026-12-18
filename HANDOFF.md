@@ -15,6 +15,7 @@ The user wants the local [progress page](Progress.html) kept open and updated du
 - [README](README.md) covers setup, controls, conversion and the device library.
 - [Quest 2 Flow and Silk results](QUEST-SILK-DEVICE.md) describes the latest headset tests and their limits.
 - [Refitted detail levels](QUEST-REFINE.md) covers the newest quality work: refitted copies of all three scans in `outputs/Sharp`, what extra sublevels cost, and the licence note. They are measured on PC only. The Quest 2 has a new build and the refitted Church, but the speed test is still open.
+- [Converting inside Unity](UNITY-CONVERT.md) covers **RIGS → Convert...**, its C# packer and the optional sharpening of any scan. Its output has not run on Quest 2.
 - [Range and FOV detail priority](QUEST-PRIORITY.md) covers the Detail menu option, its PC results and limits.
 - [PC Silk experiment](QUEST-SILK.md) and [Church Flow](QUEST-FLOW.md) explain the renderer changes and previous comparisons.
 - The Unity project is [RigsUnity](RigsUnity). Use Unity 6000.3.21f1. The PC simulator is launched through **RIGS → Play Quest 2 simulator**.
@@ -69,7 +70,7 @@ The user has previously asked for PC-only tests when the headset was charging. F
 1. Validate the new package, file browser, High and Ultra settings and corrected MMA orientation with the user wearing Quest 2. Device installation and archive checksums succeeded, while interactive validation of this latest build remains open.
 2. Reduce Silk's GPU cost before considering it for normal mobile playback. Profile the 96-entry neighbor search, additional shader work and GPU frame time on the device. Compare against Flow on identical routes and preserve sharpness and the selection budget.
 3. Continue reducing chunk transitions, shimmer and holes without introducing visible rectangular regions. Compare both motion and settled image quality against the full scan, and report the time and memory costs.
-4. Generalize spatial conversion beyond scene-specific scripts. Preserve input attributes and validate supported PLY, SPLAT, SPZ and SOG variants. Animated and recorded-footage pipelines need separate validation.
+4. The Unity converter now builds spatial archives from any still scan of 750,000 splats or more. Test its output on Quest 2, and lower that limit in `SpatialCache.Open` if smaller scans need it. Preserve input attributes and validate supported PLY, SPLAT, SPZ and SOG variants. Animated and recorded-footage pipelines need separate validation.
 5. Review the current uncommitted changes and private assets before any commit or push. The private repository was initialized previously, but the latest work has not been committed or pushed. Generated scans, footage, APKs and caches are local and should not be published inadvertently.
 
 ## Git and workspace notes
