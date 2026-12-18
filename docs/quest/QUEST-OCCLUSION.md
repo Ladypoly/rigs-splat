@@ -1,6 +1,6 @@
 # Occlusion culling
 
-Investigated on 18 December 2026 with the refitted Church scan. Measured on PC only. The player is unchanged and nothing has run on Quest 2.
+Investigated on 18 December 2026 with the refitted Church scan. Measured on PC only. The player is unchanged and nothing has run on Quest 2. A test build confirms the saving on PC, see [test build](#test-build-pc-results).
 
 **Recommendation:** let the scan hide itself. Before the splats are drawn, make a small depth map from the largest splats, then reject everything behind it. In the simulation this removed 38% of the blending work with almost no visible change. Build it as a Quest 2 speed test first, because the headset gain is only an estimate.
 
@@ -84,6 +84,21 @@ To check:
 - Flicker at the edges of the blocks when the head moves or levels fade. Only still views were simulated.
 
 **Go or stop:** run the Church route on Quest 2 with the depth map off, on, and made but not used. Continue only if the net gain is at least 1 ms with no visible flicker. Cell skipping comes after that. It can reuse the same map through a delayed readback, with a margin and the existing fades.
+
+## Test build, PC results
+
+Built on 18 December 2026 in a separate copy of player 0.1.7, as a switch. The player here is unchanged, and the Quest 2 run is still open. 750 x 824, Church, compared with the same splats drawn without the map.
+
+| Map | Splats in the map | Layers saved, mean (worst view) | Changed pixels, mean (worst view) |
+| --- | ---: | ---: | ---: |
+| Splats over 16 pixels, corners take the farthest of 4 x 4 map pixels | 12,396 | 38% (19%) | 0.03% (0.40%) |
+| The same, farthest of 2 x 2 | 12,396 | 43% (24%) | 0.12% (0.93%) |
+| Splats over 30 pixels, 4 x 4 | 8,142 | 35% (18%) | 0.03% (0.40%) |
+| Splats over 60 pixels, 4 x 4 | 5,238 | 29% (16%) | 0.02% (0.40%) |
+
+27 still views, 64.6 layers per pixel without the map. Means are for the left eye, the worst view covers both eyes. "Changed" means over 8 of 255 levels.
+
+In motion, the first version changed 0.05% of pixels on the device route and 0.05 to 0.07% in three quick head turns, at most 0.40% in any measured frame. The difference itself changed in at most 0.27% of pixels from one frame to the next. Nothing was visible in the worst frames.
 
 ## Method and limits
 
