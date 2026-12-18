@@ -212,7 +212,7 @@ namespace RigsV6
             var clip=gpu.clip;
             bool packageScale=Viewer.AdaptiveResolution;
             if(UserScene!=null)Debug.Log("RIGS user scene ready "+Path.GetFileName(UserScene));
-            if(!packageScale&&Movie&&Application.isMobilePlatform)PipelineScale.Claim(this,clip.mint==null?.52f:Fidelity==2?.9f:.7f);
+            if(!packageScale&&Movie&&Application.isMobilePlatform)PipelineScale.Claim(this,clip.animated==null?.52f:Fidelity==2?.9f:.7f);
             if(choice<0&&hausMode=="low"&&Application.isMobilePlatform)PipelineScale.Claim(this,.42f);
             resolution?.Dispose();resolution=null;
             if(compact&&!benchmarking&&hausMode!="low"&&clip.spatial!=null&&!packageScale)

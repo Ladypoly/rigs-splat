@@ -22,7 +22,7 @@ namespace RigsV6.Editor
                 while(job.Log.TryDequeue(out var line))Debug.Log("RIGS convert "+line);
                 Require(job.Error==null,"convert "+c[0]+": "+job.Error);
                 Debug.Log(FormattableString.Invariant($"RIGS converted {Path.GetFileName(c[1])} {job.Result.profile} splats={job.Result.splats} skipped={job.Result.skipped} cells={job.Result.cells} bytes={job.Result.bytes} seconds={job.Seconds:F1}"));
-                using var image=job.Result.profile=="mint-gs-1"?null:new ConvertPreview(Path.GetFullPath(c[1]));
+                using var image=job.Result.profile=="anim-1"?null:new ConvertPreview(Path.GetFullPath(c[1]));
                 if(image==null)continue;
                 for(int view=0;view<2;view++){
                     if(view==1)image.Inside();

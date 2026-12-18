@@ -126,7 +126,7 @@ namespace RigsV6.Tests
                 new[]{Bytes(data,data.Length*4)});
         }
         // Three segments. All splats share one motion curve.
-        internal static byte[] Curves(int count=30000){
+        internal static byte[] Curves(int count=30000,string profile="anim-1"){
             int[] sizes={4,4,3};
             var points=Sphere(count,.3f);
             var blocks=new List<byte[]>();
@@ -167,7 +167,7 @@ namespace RigsV6.Tests
                 layers[s]=table.Count;counts[s]=count;
                 blocks.Add(Bytes(table.ToArray(),table.Count*4));blocks.Add(Bytes(rows,rows.Length*4));
             }
-            return Join(new RigsClip.Header{profile="mint-gs-1",codec="curves-26w",count=count,frames=11,fps=24,span=4,radius=1,
+            return Join(new RigsClip.Header{profile=profile,codec="curves-26w",count=count,frames=11,fps=24,span=4,radius=1,
                 center=new float[3],axes=new float[]{1,0,0,0,1,0,0,0,1},sizes=sizes,counts=counts,layers=layers},blocks);
         }
         // A bending sheet with 64 groups in four detail pages.

@@ -5,7 +5,7 @@ using UnityEngine;
 namespace RigsV6
 {
     // Two GPU segments of a curve-coded movie. One plays while the next uploads in parts.
-    internal sealed class MintMovie : IDisposable
+    internal sealed class RigsAnimatedClip : IDisposable
     {
         internal const int Row=26;
         readonly RigsClip.Header info;
@@ -22,7 +22,7 @@ namespace RigsV6
         internal int Time{get;private set;}
         internal ComputeBuffer Front=>front<0?null:buffers[front];
         internal long Bytes=>2L*MaxWords*4;
-        internal MintMovie(RigsClip.Header h,long start,long length,int budget)
+        internal RigsAnimatedClip(RigsClip.Header h,long start,long length,int budget)
         {
             info=h;Budget=Math.Min(h.count,Math.Max(25000,budget));
             int n=h.sizes.Length;

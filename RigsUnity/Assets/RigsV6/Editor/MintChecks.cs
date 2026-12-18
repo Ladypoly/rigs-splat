@@ -29,7 +29,7 @@ namespace RigsV6.Editor
                 Require(timer.ElapsedMilliseconds<240000,"Movie timeout "+what);
             }
             while(!stream.ready){Wait("open");System.Threading.Thread.Sleep(1);}
-            Require(stream.clip.mint!=null,"Movie profile");
+            Require(stream.clip.animated!=null,"Movie profile");
             using var gpu=new RigsGpu(stream.clip,AssetDatabase.LoadAssetAtPath<ComputeShader>(Root+"Select.compute"),
                 AssetDatabase.LoadAssetAtPath<Shader>(Root+"Splat.shader"),50000);
             gpu.Compact();

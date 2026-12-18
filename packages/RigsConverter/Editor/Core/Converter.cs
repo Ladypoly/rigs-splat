@@ -96,7 +96,7 @@ namespace RigsV6.Convert
                 stop.Token.ThrowIfCancellationRequested();
                 if(File.Exists(output))File.Delete(output);
                 File.Move(made,output);
-                Result??=new PackResult{profile="mint-gs-1"};
+                Result??=new PackResult{profile="anim-1"};
                 Result.bytes=new FileInfo(output).Length;
                 Report("Done",1);
             }finally{

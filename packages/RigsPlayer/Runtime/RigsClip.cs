@@ -36,8 +36,8 @@ namespace RigsV6
         public Vector4[][] bounds;
         internal SpatialCache spatial;
         internal int frameOffset;
-        internal MintMovie mint;
-        public bool Movie=>info.profile=="frame-gs-1"||mint!=null;
+        internal RigsAnimatedClip animated;
+        public bool Movie=>info.profile=="frame-gs-1"||animated!=null;
         public bool IsStatic=>Movie||info.profile=="static-gs-1"||spatial!=null;
         public int Groups => (info.count+63) / 64;
         public Vector3 Center => new Vector3(info.center[0],info.center[1],info.center[2]);
@@ -80,14 +80,14 @@ namespace RigsV6
             Check(12+header<=file.Length && Checksum(file,header)==BitConverter.ToUInt32(file,8));
             var h=JsonUtility.FromJson<Header>(Encoding.UTF8.GetString(file,12,header));
             int length=local?.Length??source.Length;
-            if(h.profile=="mint-gs-1"){
+            if(h.profile is "anim-1" or "mint-gs-1"){
                 Check(source!=null && h.codec=="curves-26w" && h.count>0 && h.count<=400000 && h.span>0 && h.span<=255 &&
                     h.frames>0 && h.frames<=100000 && h.radius==1 && h.fps>0 && h.fps<=120 &&
                     h.axes?.Length==9 && Array.TrueForAll(h.axes,float.IsFinite) && h.sizes?.Length>1 && h.counts?.Length==h.sizes.Length && h.layers?.Length==h.sizes.Length &&
                     h.center?.Length==3 && Array.TrueForAll(h.center,float.IsFinite));
                 h.vertices=1;h.atlas=new[]{1,1,1};
                 var clip2=new RigsClip{info=h,atlas=new byte[3],records=new uint[1],
-                    mint=new MintMovie(h,12+header,source.Size,movieBudget)};
+                    animated=new RigsAnimatedClip(h,12+header,source.Size,movieBudget)};
                 clip2.clusters=new uint[clip2.Groups*4];
                 return clip2;
             }

@@ -181,7 +181,7 @@ namespace RigsV6
                 Write(value,104,h,32,AltTheme.Porcelain,.5f);
             }
             string description=p.Failed?"That didn't load. Change the scene or source to try again.":link>1?"PC simulation   /   "+Delays[link]:
-                (p.Streaming?"Streaming":"On headset")+"    /    "+(p.UserScene!=null?DisplayName(p.UserScene):Index(p.Test)<0?"Benchmark":Names[Index(p.Test)])+"    /    "+(p.auto!=null?(int)p.auto.Splats:p.gpu?.clip.mint?.Budget??p.visibleBudget)/1000+"k";
+                (p.Streaming?"Streaming":"On headset")+"    /    "+(p.UserScene!=null?DisplayName(p.UserScene):Index(p.Test)<0?"Benchmark":Names[Index(p.Test)])+"    /    "+(p.auto!=null?(int)p.auto.Splats:p.gpu?.clip.animated?.Budget??p.visibleBudget)/1000+"k";
             if(fidelity>0&&choice>=18&&!p.Failed)description="62.5k target   /   May fall below 40 fps";
             if(fidelity>0&&choice==16&&!p.Failed)description="More splats and pixels   /   Lower frame rate";
             if(line==4&&choice>=18&&!p.Failed)description=PriorityHints[priority];

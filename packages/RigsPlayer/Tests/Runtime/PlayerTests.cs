@@ -107,10 +107,10 @@ namespace RigsV6.Tests
             player.Quality=RigsQuality.Fixed;player.VisibleBudget=50000;
             yield return Open(TestArchives.Curves(60000));
             yield return null;
-            Assert.AreEqual(50000,player.gpu.clip.mint.Visible);
+            Assert.AreEqual(50000,player.gpu.clip.animated.Visible);
             player.VisibleBudget=30000;
             yield return null;yield return null;
-            Assert.AreEqual(30000,player.gpu.clip.mint.Visible);
+            Assert.AreEqual(30000,player.gpu.clip.animated.Visible);
             Assert.AreEqual(1,loaded,"Fewer splats need no reload");
             player.VisibleBudget=60000;
             yield return Until(()=>loaded==2&&player.Ready,"more splats than loaded");

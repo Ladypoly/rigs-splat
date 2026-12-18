@@ -169,7 +169,7 @@ namespace RigsV6
         // Settings that change what was loaded.
         bool Stale(){
             var d=gpu.clip;
-            if(d.mint!=null)return d.mint.Budget<Math.Min(d.info.count,MovieBudget);
+            if(d.animated!=null)return d.animated.Budget<Math.Min(d.info.count,MovieBudget);
             if(d.Movie||d.spatial!=null)return false;
             if(d.IsStatic)return Fine!=openFine&&d.info.counts.Length>1;
             return Fine!=openFine||openFine&&detailSlots!=openSlots;
@@ -203,9 +203,9 @@ namespace RigsV6
             if(d.spatial?.Adaptive==true)resolution=new AdaptiveResolution(this,scale);
             else if(still){if(scale&&d.spatial==null)PipelineScale.Claim(this,.42f);}
             else{
-                var steps=AutoQuality.Build(d.Movie,d.mint!=null&&quality==RigsQuality.Auto,scale,visibleBudget,out int start);
+                var steps=AutoQuality.Build(d.Movie,d.animated!=null&&quality==RigsQuality.Auto,scale,visibleBudget,out int start);
                 if(mobile&&steps.Length>1)auto=new AutoQuality(this,steps,start,scale);
-                else if(d.mint!=null)d.mint.Visible=quality==RigsQuality.Fixed?visibleBudget:int.MaxValue;
+                else if(d.animated!=null)d.animated.Visible=quality==RigsQuality.Fixed?visibleBudget:int.MaxValue;
             }
         }
         void StopControl(){resolution?.Dispose();resolution=null;auto=null;PipelineScale.Release(this);}
@@ -239,7 +239,7 @@ namespace RigsV6
             int advance=(int)clock;clock-=advance;
             if(advance==0)return;
             // Only segmented movies can skip. The others decode every frame.
-            int next=frame+(gpu.clip.mint!=null?advance:1);
+            int next=frame+(gpu.clip.animated!=null?advance:1);
             if(next>=FrameCount&&!loop){next=FrameCount-1;playing=false;clock=0;}
             frame=next%FrameCount;
             network.Show(frame);

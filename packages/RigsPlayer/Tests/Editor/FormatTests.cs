@@ -22,14 +22,16 @@ namespace RigsV6.Tests
         [Test] public void ProfilesAreRecognised(){
             Assert.IsNotNull(Read(TestArchives.SharedSpatial).spatial);
             Assert.IsTrue(Read(TestArchives.Frames()).Movie);
-            Assert.IsNotNull(Read(TestArchives.Curves()).mint);
+            Assert.IsNotNull(Read(TestArchives.Curves()).animated);
+            // Archives made before the profile was renamed.
+            Assert.IsNotNull(Read(TestArchives.Curves(profile:"mint-gs-1")).animated);
             var surface=Read(TestArchives.Surface());
             Assert.IsFalse(surface.IsStatic);Assert.AreEqual(64,surface.Groups);
         }
         [Test] public void MoviesLoadAPrefix(){
             var file=TestArchives.Curves(60000);
-            Assert.AreEqual(60000,RigsClip.Open(null,new RangeSource(file,default),false).mint.Budget);
-            Assert.AreEqual(40000,RigsClip.Open(null,new RangeSource(file,default),false,40000).mint.Budget);
+            Assert.AreEqual(60000,RigsClip.Open(null,new RangeSource(file,default),false).animated.Budget);
+            Assert.AreEqual(40000,RigsClip.Open(null,new RangeSource(file,default),false,40000).animated.Budget);
         }
         [Test] public void DamagedFilesAreRejected(){
             foreach(var file in new[]{TestArchives.Static(),TestArchives.SharedSpatial,TestArchives.Frames(),TestArchives.Curves(),TestArchives.Surface()}){

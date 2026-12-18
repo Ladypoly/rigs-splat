@@ -1,4 +1,4 @@
-#pragma kernel MintExpand
+#pragma kernel Expand
 #pragma target 5.0
 // Segmented animation with shared curve tables. All source attributes are evaluated
 // for the requested time sample. Rows are in sampling order, so any prefix is usable.
@@ -30,7 +30,7 @@ float4 product(float4 a,float4 b){ // wxyz
 float4 _AxisX,_AxisY,_AxisZ; // orthonormal source to archive axes
 float3 archive(float3 p){return float3(dot(_AxisX.xyz,p),dot(_AxisY.xyz,p),dot(_AxisZ.xyz,p));}
 [numthreads(128,1,1)]
-void MintExpand(uint id:SV_DispatchThreadID){
+void Expand(uint id:SV_DispatchThreadID){
     uint count=_Movie[11],n=min(count,_Limit),T=_Movie[12];
     if(id==0){
         _Bins[259]=n;

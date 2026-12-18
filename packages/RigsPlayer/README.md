@@ -6,7 +6,7 @@ A Unity package that streams and plays `.rigs` Gaussian splat archives in URP. I
 
 You need Unity 6000.3 with URP 17.3. In **Window → Package Manager → +**, choose one of these:
 
-- **Install package from tarball** and pick `com.sidequest.rigs.player-0.1.0.tgz`.
+- **Install package from tarball** and pick `com.sidequest.rigs.player-0.1.1.tgz`.
 - **Install package from disk** and pick `package.json` in this folder.
 - **Install package from git URL** with `https://github.com/SideQuestVR/rigs-splat.git?path=/packages/RigsPlayer#main`. The repository is private, so Git on this PC needs access to it.
 
@@ -75,7 +75,7 @@ The player reads the type from the archive, so there is nothing to choose.
 | `static-gs-1` | Still scan | Up to 200,000 on desktop, 50,000 on mobile |
 | `spatial-gs-1` | Large scan with detail pages | 50,000 to 62,500, chosen for the view |
 | `frame-gs-1` | Movie with one set of round splats per frame | Up to 50,000 |
-| `mint-gs-1` | Movie with curve-coded motion | Up to 400,000 on desktop. 40,000 to 120,000 on mobile with `Auto`. |
+| `anim-1` | Movie with curve-coded motion. Older files name it `mint-gs-1` and still play. | Up to 400,000 on desktop. 40,000 to 120,000 on mobile with `Auto`. |
 | No profile | Animated surface | Up to 200,000 on desktop, 50,000 on mobile |
 
 **Size:** at scale 1, scans and movies have a radius of 5.9 units around the object's position. Surface clips keep the size in the file. Use a uniform, positive scale.

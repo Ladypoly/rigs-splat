@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- Curve-coded movies now use the profile name `anim-1`. Files with the old name `mint-gs-1` still play. Version 0.1.0 cannot open files with the new name.
+
 ## 0.1.0
 
 First release as a package. The player comes from the RigsUnity test app.

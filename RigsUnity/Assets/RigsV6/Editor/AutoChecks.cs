@@ -45,7 +45,7 @@ namespace RigsV6.Editor
             var view=new RigsGpu.View(model,Matrix4x4.Scale(new Vector3(1,1,-1)),GL.GetGPUProjectionMatrix(Matrix4x4.Perspective(74,(float)w/h,.01f,100),true),w,h);
             var args=new uint[9];
             Color32[] Frame(int n){
-                stream.clip.mint.Visible=n;
+                stream.clip.animated.Visible=n;
                 Submit(gpu,new RigsGpu.Request{left=view,right=view,width=w,height=h,limit=50000,frame=400},rt);
                 gpu.args.GetData(args);Require(args[1]==n,"Visible count "+args[1]+" "+n);
                 var old=RenderTexture.active;RenderTexture.active=rt;tex.ReadPixels(new Rect(0,0,w,h),0,0);tex.Apply();RenderTexture.active=old;

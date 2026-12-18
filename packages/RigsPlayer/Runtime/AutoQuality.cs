@@ -89,7 +89,7 @@ namespace RigsV6
         void Reset(double now){previous=start=now;frames=late=valid=0;gpuTime=0;}
         internal void Update(){
             Glide();
-            if(player.gpu.clip.mint!=null)player.gpu.clip.mint.Visible=(int)Splats;
+            if(player.gpu.clip.animated!=null)player.gpu.clip.animated.Visible=(int)Splats;
             double now=Time.realtimeSinceStartupAsDouble;
             var gpu=player.gpu;
             // Ignore pauses, an unworn headset and frames that did not draw the clip.

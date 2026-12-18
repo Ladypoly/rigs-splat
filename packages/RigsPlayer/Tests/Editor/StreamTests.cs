@@ -95,7 +95,7 @@ namespace RigsV6.Tests
             foreach(int t in new[]{0,3,4,10,5,0}){
                 Wait(stream,()=>{stream.Upload(gpu);return stream.Show(t);});
                 foreach(int n in new[]{50000,26000}){
-                    stream.clip.mint.Visible=n;
+                    stream.clip.animated.Visible=n;
                     var r=GpuFixture.View(stream.clip,50000,true,t);
                     GpuFixture.Draw(gpu,r,rt);
                     Assert.AreEqual(n,GpuFixture.Inspect(gpu,r));

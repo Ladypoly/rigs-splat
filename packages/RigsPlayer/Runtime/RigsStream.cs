@@ -79,10 +79,10 @@ namespace RigsV6
                 using var source=embedded!=null?new RangeSource(embedded,stop.Token):new RangeSource(url,folder,stop.Token,localPath,simulation);
                 Source=source;
                 clip=RigsClip.Open(null,source,dense,movieBudget,fullCache);
-                if(clip.mint!=null){
-                    PeakBytes=2L*clip.mint.MaxWords*4;
-                    clip.mint.ReadNext(source);InitialBytes=source.Bytes;ready=true;
-                    while(!closed)if(!clip.mint.ReadNext(source))wake.WaitOne();
+                if(clip.animated!=null){
+                    PeakBytes=2L*clip.animated.MaxWords*4;
+                    clip.animated.ReadNext(source);InitialBytes=source.Bytes;ready=true;
+                    while(!closed)if(!clip.animated.ReadNext(source))wake.WaitOne();
                     return;
                 }
                 if(clip.Movie){ReadMovie(source);return;}
@@ -175,8 +175,8 @@ namespace RigsV6
             PeakBytes=Math.Max(PeakBytes,bytes+clip.pages.parent.Length+table.Length*4);
         }
         public bool Show(int frame){
-            if(clip.mint!=null){
-                bool shown=clip.mint.Show(frame);
+            if(clip.animated!=null){
+                bool shown=clip.animated.Show(frame);
                 if(shown)present=frame;
                 lock(gate)if(!closed&&failure==null)wake.Set();
                 return shown;
@@ -224,8 +224,8 @@ namespace RigsV6
             });
         }
         public void Upload(RigsGpu gpu){
-            if(clip.mint!=null){
-                if(clip.mint.Upload())lock(gate)if(!closed&&failure==null)wake.Set();
+            if(clip.animated!=null){
+                if(clip.animated.Upload())lock(gate)if(!closed&&failure==null)wake.Set();
                 return;
             }
             if(clip.Movie){

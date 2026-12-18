@@ -136,7 +136,7 @@ def main():
     axes=np.array([[-1.,0,0],[0,0,-1],[0,1,0]])
     up=np.array(args.up);up/=np.linalg.norm(up);side=np.array([1.,0,0]);side-=up*side.dot(up);side/=np.linalg.norm(side)
     axes=axes@(np.eye(3)-2*np.outer(side,side));assert np.linalg.det(axes)>.999
-    meta=json.dumps(dict(profile='mint-gs-1',codec='curves-26w',count=max(counts),frames=sum(frames),span=max(frames),fps=fps,radius=1,center=args.center,axes=axes.round(8).ravel().tolist(),
+    meta=json.dumps(dict(profile='anim-1',codec='curves-26w',count=max(counts),frames=sum(frames),span=max(frames),fps=fps,radius=1,center=args.center,axes=axes.round(8).ravel().tolist(),
         sizes=frames,counts=counts,layers=starts),separators=(',',':')).encode()
     meta+=b' '*(-len(meta)%4)
     tmp=args.dest.with_suffix('.partial')

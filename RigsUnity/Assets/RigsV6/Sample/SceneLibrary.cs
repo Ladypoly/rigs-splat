@@ -61,7 +61,7 @@ namespace RigsV6
                 switch(h.profile){
                     case "spatial-gs-1":return RigsTestHarness.LionessFlow;
                     case "static-gs-1":return 5;
-                    case "frame-gs-1":case "mint-gs-1":return 16;
+                    case "frame-gs-1":case "anim-1":case "mint-gs-1":return 16;
                     case null:case "":return 3;
                     default:return -1;
                 }
