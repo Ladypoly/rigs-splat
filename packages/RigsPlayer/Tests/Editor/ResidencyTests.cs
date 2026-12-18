@@ -45,6 +45,16 @@ namespace RigsV6.Tests
             Assert.Greater(pages.Loads,0);Assert.Greater(pages.Selected,50000);
             for(int eye=0;eye<2;eye++)Assert.Greater(GpuFixture.Lit(target,eye),1000);
         }
+        // Motion sets splats aside for fades. They must not stay unused once the head rests.
+        [Test] public void RestAfterATurnUsesTheWholeBudget([Values(0,57500)]int budget){
+            pages.FixedBudget=budget;
+            Step(0,400);
+            int still=pages.Selected;
+            for(int i=1;i<=180;i++)Step(2*i);
+            Step(0,600);
+            Assert.AreEqual(0,pages.Missing);
+            Assert.Greater(pages.Selected,still-1000);
+        }
         [Test] public void TurningLowersTheBudget(){
             Step(0,200);
             for(int i=0;i<240;i++){

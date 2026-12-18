@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.10
+
+- Spatial scans: loaded detail waits less for room on display while you move. When some waits, up to 4,000 splats of the budget go to the fades until it has caught up.
+- Choosing what to load takes about a third less time, and no longer holds up the thread that reads chunks.
+
 ## 0.1.9
 
 - Streams: a range whose data stops arriving is given up after 15 seconds without progress and tried again, like a failed request. Mono's HttpClient never times out a body that stops, so the clip used to wait for good, and closing it left its reader thread behind. A connection lost during a range is tried again too; it used to end the clip. The host name is looked up on its own before each request, so a lookup that hangs ends at the same deadline.

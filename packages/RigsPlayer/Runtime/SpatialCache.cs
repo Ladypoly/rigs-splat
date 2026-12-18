@@ -127,6 +127,7 @@ namespace RigsV6
         internal int Stride=>9+(h.rest+1)/2;
         int storageBlocks;
         readonly int[] uses;
+        readonly float[] roots; // square root of the splats of every chunk
         internal int Reloads,Accesses;
         internal int TierBudget=>allowed;
         internal int Capacity=>Adaptive?62500:capacity;
@@ -226,6 +227,7 @@ namespace RigsV6
             blockCount=(capacity+63)/64+cells;
             storageBlocks=Math.Min(blockCount,(40400000/(4*Stride)-baseCount)/64);
             uses=new int[h.counts.Length];
+            roots=Array.ConvertAll(h.counts,n=>Mathf.Sqrt(n));
             for(int j=storageBlocks-1;j>=0;j--)free.Push(j);
             map=new uint[blockCount*4];slots=new int[h.counts.Length][];
             warm=new bool[slots.Length];preloaded=new bool[slots.Length];busy=new bool[slots.Length];lastUse=new int[slots.Length];place=new int[slots.Length];barred=new int[slots.Length];priority=new float[slots.Length];
@@ -301,13 +303,17 @@ namespace RigsV6
         readonly struct Frustum
         {
             readonly Vector4 a,b,c,d,e;
+            readonly Vector3 ra,rb,rc,rd,re; // absolute normals, for the half size of a box
             public Frustum(Matrix4x4 vp,float pad){
                 var z=vp.GetRow(3)*pad;var x=vp.GetRow(0);var y=vp.GetRow(1);
                 a=z;b=z+x;c=z-x;d=z+y;e=z-y;
+                static Vector3 Size(Vector4 p)=>new Vector3(Math.Abs(p.x),Math.Abs(p.y),Math.Abs(p.z));
+                ra=Size(a);rb=Size(b);rc=Size(c);rd=Size(d);re=Size(e);
             }
-            static bool Hit(in Vector4 p,in Vector3 m,in Vector3 s)=>
-                p.x*m.x+p.y*m.y+p.z*m.z+p.w+Math.Abs(p.x)*s.x+Math.Abs(p.y)*s.y+Math.Abs(p.z)*s.z>=0;
-            public bool Sees(in Vector3 middle,in Vector3 half)=>Hit(a,middle,half)&&Hit(b,middle,half)&&Hit(c,middle,half)&&Hit(d,middle,half)&&Hit(e,middle,half);
+            static bool Hit(in Vector4 p,in Vector3 q,in Vector3 m,in Vector3 s)=>
+                p.x*m.x+p.y*m.y+p.z*m.z+p.w+q.x*s.x+q.y*s.y+q.z*s.z>=0;
+            public bool Sees(in Vector3 middle,in Vector3 half)=>
+                Hit(a,ra,middle,half)&&Hit(b,rb,middle,half)&&Hit(c,rc,middle,half)&&Hit(d,rd,middle,half)&&Hit(e,re,middle,half);
         }
         internal int FixedBudget; // 0 follows head motion and missed frames
         DetailPriority detailPriority;
@@ -393,189 +399,198 @@ namespace RigsV6
                     if(far)headroom+=256;
                 }
                 budget=Math.Min(budget,Capacity-headroom);
+                if(Flow&&Adaptive){
+                    // Give way quickly and take the room back slowly. A head at rest gets all of it at once.
+                    room=allowed<60000?Math.Max(0,Math.Max(room-100,Math.Min(Give,owed))):0;
+                    budget=Math.Max(50000,budget-room);
+                }
             }
             var eye=(Vector3)((r.left.camera+r.right.camera)*.5f);
             var forward=((Vector3)(r.left.depth+r.right.depth)).normalized;
             int used=0;far=false;
-            lock(gate){
-                Array.Copy(desired,planned,cells);
-                var centerView=r.left.vp;
-                if(Flow){
-                    // Both eyes share the same refinement budget and depth hints.
-                    for(int row=0;row<4;row++)centerView.SetRow(row,.5f*(r.left.vp.GetRow(row)+r.right.vp.GetRow(row)));
-                    ProjectSurfaces(centerView);
+            Array.Copy(desired,planned,cells);
+            var centerView=r.left.vp;
+            if(Flow){
+                // Both eyes share the same refinement budget and depth hints.
+                for(int row=0;row<4;row++)centerView.SetRow(row,.5f*(r.left.vp.GetRow(row)+r.right.vp.GetRow(row)));
+                ProjectSurfaces(centerView);
+            }
+            spin.ToAngleAxis(out float lead,out var pole);
+            if(lead>180)lead-=360;
+            lead=Mathf.Clamp(lead*LeadFrames,-MaxLead,MaxLead);
+            bool ahead=Flow&&Adaptive&&Mathf.Abs(lead)>.5f;
+            var nextView=centerView;
+            if(ahead)nextView=centerView*Matrix4x4.Translate(eye)*Matrix4x4.Rotate(Quaternion.AngleAxis(-lead,pole))*Matrix4x4.Translate(-eye);
+            bool fetch=Flow&&Adaptive;
+            var soon=fetch?eye+Vector3.ClampMagnitude(drift*FetchFrames,MaxTravel):eye;
+            var soonView=nextView*Matrix4x4.Translate(eye-soon);
+            var turn=Vector3.ClampMagnitude(forward-priorForward,.25f);
+            priorForward=forward;
+            if(Near)Array.Clear(warm,0,warm.Length);
+            // A cell on display leaves a little later than it enters.
+            float enter=Smooth?1.025f:1.01f,leave=Smooth?1.065f:Motion?1.024f:1.01f;
+            var leftIn=new Frustum(r.left.vp,enter);var rightIn=new Frustum(r.right.vp,enter);
+            var leftOut=new Frustum(r.left.vp,leave);var rightOut=new Frustum(r.right.vp,leave);
+            var nextIn=new Frustum(nextView,enter);var nextOut=new Frustum(nextView,leave);
+            var leftWide=new Frustum(r.left.vp,1.45f);var rightWide=new Frustum(r.right.vp,1.45f);
+            var soonWide=new Frustum(soonView,1.2f);
+            bool Seen(bool shown,in Vector3 m,in Vector3 s)=>shown?
+                leftOut.Sees(m,s)||rightOut.Sees(m,s)||ahead&&nextOut.Sees(m,s):
+                leftIn.Sees(m,s)||rightIn.Sees(m,s)||ahead&&nextIn.Sees(m,s);
+            var counts=h.counts;bool fine=FinePages;
+            for(int i=0;i<cells;i++){
+                // Distant cells stay until their splats have left the view. Near ones would take
+                // too much of the budget that way, and their finer levels reach less far.
+                distant[i]=Flow&&Adaptive&&(focus[i]-eye).sqrMagnitude>Far*Far;
+                bool wide=distant[i],shown=planned[i]>=0;
+                ref readonly Vector3 mid=ref (wide?ref wideCenters[i]:ref centers[i]);ref readonly Vector3 half=ref (wide?ref wideExtents[i]:ref extents[i]);
+                if(FreezeFrustum?!shown:!Seen(shown,mid,half)){
+                    if(shown)Exited++;
+                    desired[i]=-1;
+                    // Outside BOTH eyes only. Rank the leading edge higher during a turn.
+                    if(Near && h.counts[i+cells]>h.counts[i] &&
+                       (leftWide.Sees(centers[i],extents[i])||rightWide.Sees(centers[i],extents[i])||fetch&&soonWide.Sees(mid,half))){
+                        Vector3 v=focus[i]-soon;
+                        float d=v.magnitude+.01f;
+                        float proximity=Distance(d,h.boxes[10*i+9]);
+                        float score=(1+3*Vector3.Dot(turn,v)/d)/(1+d);
+                        for(int level=1;level<=(proximity<6?2:1);level++){
+                            int page=i+cells*level;
+                            if(slots[page]!=null||h.counts[page]<=h.counts[i]||tick<barred[page])continue;
+                            priority[page]=score/level;
+                            fringe.Add(page);
+                        }
+                    }
+                    continue;
                 }
-                spin.ToAngleAxis(out float lead,out var pole);
-                if(lead>180)lead-=360;
-                lead=Mathf.Clamp(lead*LeadFrames,-MaxLead,MaxLead);
-                bool ahead=Flow&&Adaptive&&Mathf.Abs(lead)>.5f;
-                var nextView=centerView;
-                if(ahead)nextView=centerView*Matrix4x4.Translate(eye)*Matrix4x4.Rotate(Quaternion.AngleAxis(-lead,pole))*Matrix4x4.Translate(-eye);
-                bool fetch=Flow&&Adaptive;
-                var soon=fetch?eye+Vector3.ClampMagnitude(drift*FetchFrames,MaxTravel):eye;
-                var soonView=nextView*Matrix4x4.Translate(eye-soon);
-                var turn=Vector3.ClampMagnitude(forward-priorForward,.25f);
-                priorForward=forward;
-                if(Near)Array.Clear(warm,0,warm.Length);
-                // A cell on display leaves a little later than it enters.
-                float enter=Smooth?1.025f:1.01f,leave=Smooth?1.065f:Motion?1.024f:1.01f;
-                var leftIn=new Frustum(r.left.vp,enter);var rightIn=new Frustum(r.right.vp,enter);
-                var leftOut=new Frustum(r.left.vp,leave);var rightOut=new Frustum(r.right.vp,leave);
-                var nextIn=new Frustum(nextView,enter);var nextOut=new Frustum(nextView,leave);
-                var leftWide=new Frustum(r.left.vp,1.45f);var rightWide=new Frustum(r.right.vp,1.45f);
-                var soonWide=new Frustum(soonView,1.2f);
-                bool Seen(bool shown,in Vector3 m,in Vector3 s)=>shown?
-                    leftOut.Sees(m,s)||rightOut.Sees(m,s)||ahead&&nextOut.Sees(m,s):
-                    leftIn.Sees(m,s)||rightIn.Sees(m,s)||ahead&&nextIn.Sees(m,s);
-                for(int i=0;i<cells;i++){
-                    // Distant cells stay until their splats have left the view. Near ones would take
-                    // too much of the budget that way, and their finer levels reach less far.
-                    distant[i]=Flow&&Adaptive&&(focus[i]-eye).sqrMagnitude>Far*Far;
-                    var mid=distant[i]?wideCenters[i]:centers[i];var half=distant[i]?wideExtents[i]:extents[i];
-                    if(FreezeFrustum?planned[i]<0:!Seen(planned[i]>=0,mid,half)){
-                        if(planned[i]>=0)Exited++;
-                        desired[i]=-1;
-                        // Outside BOTH eyes only. Rank the leading edge higher during a turn.
-                        if(Near && h.counts[i+cells]>h.counts[i] &&
-                           (leftWide.Sees(centers[i],extents[i])||rightWide.Sees(centers[i],extents[i])||fetch&&soonWide.Sees(mid,half))){
-                            Vector3 v=focus[i]-soon;
-                            float d=v.magnitude+.01f;
-                            float proximity=Distance(d,h.boxes[10*i+9]);
-                            float score=(1+3*Vector3.Dot(turn,v)/d)/(1+d);
-                            for(int level=1;level<=(proximity<6?2:1);level++){
-                                int page=i+cells*level;
-                                if(slots[page]!=null||h.counts[page]<=h.counts[i]||tick<barred[page])continue;
-                                priority[page]=score/level;
-                                fringe.Add(page);
-                            }
-                        }
-                        continue;
-                    }
-                    if(planned[i]<0)Entered++;
-                    used+=h.counts[i];desired[i]=i;
-                    Vector3 delta=focus[i]-eye;
-                    float dist=delta.magnitude+.01f;
-                    if(distant[i])far=true;
-                    var clip=r.left.vp*new Vector4(focus[i].x,focus[i].y,focus[i].z,1);
-                    float span=Mathf.Max(h.boxes[10*i+9],.01f);
-                    float edge=Mathf.Max(Mathf.Abs(clip.x),Mathf.Abs(clip.y))/Mathf.Max(.01f,clip.w);
-                    if(Smooth)edge=.88f*Mathf.Sqrt(clip.x*clip.x+clip.y*clip.y)/Mathf.Max(.01f,clip.w);
-                    float cut=edge*edge*edge*edge;
-                    if(rank.border>0)cut=Mathf.Pow(Mathf.Max(Mathf.Abs(clip.x),Mathf.Abs(clip.y))/(Mathf.Max(.01f,clip.w)*rank.border),8);
-                    float weight=Mathf.Sqrt(span)/(dist+.25f*span)/(1+cut);
-                    if(rank.falloff!=0)weight*=Mathf.Pow(dist+.25f*span,rank.falloff);
-                    if(Flow)weight*=Coverage(centerView*new Vector4(focus[i].x,focus[i].y,focus[i].z,1),span);
-                    if(focused){
-                        // Score angular distance to the shared head axis, independent of resolution.
-                        float z=Vector3.Dot(delta,forward);
-                        float tangent=Mathf.Sqrt(Mathf.Max(0,delta.sqrMagnitude-z*z))/Mathf.Max(.01f,z);
-                        float u=Mathf.Max(0,tangent-Mathf.Min(.075f,.18f*span/dist))/.205f;
-                        weight*=1f+rank.center*(Surface?1.1f:2.7f)/(1+u*u*u*u);
-                    }
-                    // Extra priority close to the eye, bounded so distant surfaces keep a share.
-                    if(NearPriority)weight*=1f+2.25f/(1f+dist*dist*.45f);
-                    if(Vector3.Dot(delta,forward)<0)weight*=.05f;
-                    for(int id=i+cells;id<h.counts.Length;id+=cells){
-                        if(h.counts[id]<=h.counts[i])continue;
-                        int tier=Tier(id);bool held=planned[i]==id;
-                        if(Near&&tier>=2){
-                            float bound=tier>=3?2.8f:7.5f;
-                            // Require enough projected error for a whole detail page.
-                            // This prevents one dense rectangular leaf on a distant wall.
-                            if(Smooth){
-                                float spacing=span/Mathf.Sqrt(h.counts[id-cells]);
-                                float pixels=spacing*r.left.focal/Mathf.Max(.01f,dist*r.left.camera.w);
-                                if(FinePages){
-                                    // Reserve original splats for undersampled surfaces within arm's reach.
-                                    if(id>=leaf&&(dist>.72f||pixels<(held?15f:19f)))continue;
-                                    bound=id>=leaf?.72f:tier>=3?3.5f:5.25f;
-                                    if(pixels<(held?5f:6.5f))continue;
-                                }else{
-                                    if(pixels<(held?7f:9f))continue;
-                                    bound=tier>=3?2.2f:5.25f;
-                                }
-                            }
-                            if(Distance(dist,span)>bound*(held?1f:.90f))continue;
-                        }
-                        float bias=Motion?(held?1.24f:slots[id]!=null?1.035f:1f):
-                            slots[id]!=null?(focused?1.12f:1.035f):1f;
-                        if(Adaptive){
-                            bool live=held&&!release;
-                            bias=live?(Flow?4f:FocusDetail?4.25f:Steady?3f:Smooth?2.25f:1.75f):slots[id]!=null?1.15f:1f;
-                            // Prefer leaf detail at the fixation point, avoid distant oversized pages.
-                            float z=Vector3.Dot(delta,forward);
-                            float off=Mathf.Max(0,delta.sqrMagnitude-z*z)/Mathf.Max(.001f,z*z);
-                            // Flatten both the center bonus and the edge penalty of the finer levels.
-                            if(rank.center!=1)off=Mathf.Lerp(.03f,off,rank.center);
-                            if(tier>=2)bias*=rank.deep;
-                            if(Surface&&h.rest==24){
-                                // Reserve more intermediate coverage across the field instead of a few expensive leaves.
-                                if(tier>=3)bias*=.53f+.95f/(1f+off*44f);
-                                else if(tier>=2)bias*=.91f+.56f/(1f+off*22f);
-                            }
-                            else if(tier>=3)bias*=.79f+1.02f/(1f+off*32f);
-                            else if(tier>=2)bias*=.96f+.67f/(1f+off*32f);
-                        }
-                        if(Detail){
-                            // Only magnify near surfaces, with a continuous falloff
-                            // to the wide-view ranking as the footprint shrinks.
-                            float z=Vector3.Dot(delta,forward);
-                            float coverage=Mathf.Clamp01((6.5f-Distance(dist,span))/4.5f);
-                            float near=coverage*coverage*(3f-2f*coverage)*rank.near;
-                            float front=Mathf.Clamp01(z/dist);
-                            float axis=front*front;
-                            if(rank.center!=1&&z>0)axis=Mathf.Lerp(.75f,axis,rank.center);
-                            if(tier>=2 && tier<3)bias*=1f+near*(1.9f+3.1f*axis);
-                            if(tier>=3)bias*=1f+near*near*axis*axis*6.5f;
-                            if(FinePages&&tier>=3){
-                                float proximity=Mathf.Clamp01((3.75f-dist)/2f);
-                                bias*=1+rank.near*proximity*proximity*(2.5f+2.5f*axis);
-                            }
-                        }
-                        if(distant[i]&&held&&!release)bias*=2f;
-                        priority[id]=weight/Mathf.Sqrt(h.counts[id])*bias;
-                        if(Balanced){
-                            // Near a wall, edges of the image have almost the same
-                            // projected sample spacing as its center. Rank by axial
-                            // depth there instead of compounding several center boosts.
-                            float z=Vector3.Dot(delta,forward);
-                            float blend=Mathf.Clamp01((4.8f-dist)/2.4f);
-                            float area=Mathf.Clamp(span,.12f,1.3f);
-                            if(z>0&&blend>0){
-                                float depth=Mathf.Max(z,dist*.70f);
-                                float resolution=area/Mathf.Sqrt(h.counts[id]);
-                                float gain=id>=leaf?.85f:tier>=3?1.12f:tier>=2?1.08f:1;
-                                float stable=held?1.45f:1;
-                                float nearScore=resolution*gain*stable*8f/(depth+.12f)/(1+.18f*edge*edge);
-                                priority[id]=Mathf.Lerp(priority[id],nearScore,blend*blend*(3f-2f*blend));
-                            }
-                        }
-                        candidates.Add(id);
-                    }
+                if(!shown)Entered++;
+                used+=h.counts[i];desired[i]=i;
+                Vector3 delta=focus[i]-eye;
+                float dist=delta.magnitude+.01f,z=Vector3.Dot(delta,forward);
+                if(distant[i])far=true;
+                var clip=r.left.vp*new Vector4(focus[i].x,focus[i].y,focus[i].z,1);
+                float span=Mathf.Max(h.boxes[10*i+9],.01f);
+                float edge=Mathf.Max(Mathf.Abs(clip.x),Mathf.Abs(clip.y))/Mathf.Max(.01f,clip.w);
+                if(Smooth)edge=.88f*Mathf.Sqrt(clip.x*clip.x+clip.y*clip.y)/Mathf.Max(.01f,clip.w);
+                float cut=edge*edge*edge*edge;
+                if(rank.border>0)cut=Mathf.Pow(Mathf.Max(Mathf.Abs(clip.x),Mathf.Abs(clip.y))/(Mathf.Max(.01f,clip.w)*rank.border),8);
+                float weight=Mathf.Sqrt(span)/(dist+.25f*span)/(1+cut);
+                if(rank.falloff!=0)weight*=Mathf.Pow(dist+.25f*span,rank.falloff);
+                if(Flow)weight*=Coverage(centerView*new Vector4(focus[i].x,focus[i].y,focus[i].z,1),span);
+                if(focused){
+                    // Score angular distance to the shared head axis, independent of resolution.
+                    float tangent=Mathf.Sqrt(Mathf.Max(0,delta.sqrMagnitude-z*z))/Mathf.Max(.01f,z);
+                    float u=Mathf.Max(0,tangent-Mathf.Min(.075f,.18f*span/dist))/.205f;
+                    weight*=1f+rank.center*(Surface?1.1f:2.7f)/(1+u*u*u*u);
                 }
-                release=false;
-                Sort(candidates,priority);
-                if(far){
-                    Array.Copy(desired,steady,cells);
-                    int plan=used,limit=Math.Min(FarBudget,Capacity-3200);
-                    foreach(int id in candidates){
-                        int cell=id%cells,prev=steady[cell];
-                        if(id<=prev)continue;
-                        int extra=h.counts[id]-h.counts[prev];
-                        if(plan+extra<=limit){steady[cell]=id;plan+=extra;}
-                    }
-                    foreach(int id in candidates){
-                        int cell=id%cells,extra=h.counts[id]-h.counts[cell];
-                        if(distant[cell]&&steady[cell]==id&&used+extra<=budget){desired[cell]=id;used+=extra;}
-                    }
+                // Extra priority close to the eye, bounded so distant surfaces keep a share.
+                if(NearPriority)weight*=1f+2.25f/(1f+dist*dist*.45f);
+                if(z<0)weight*=.05f;
+                // Terms shared by all levels of the cell.
+                float range=Distance(dist,span),scale=r.left.focal/Mathf.Max(.01f,dist*r.left.camera.w);
+                float off=0,near=0,axis=0,arm=0;
+                if(Adaptive){
+                    off=Mathf.Max(0,delta.sqrMagnitude-z*z)/Mathf.Max(.001f,z*z);
+                    // Flatten both the center bonus and the edge penalty of the finer levels.
+                    if(rank.center!=1)off=Mathf.Lerp(.03f,off,rank.center);
                 }
+                if(Detail){
+                    // Only magnify near surfaces, with a continuous falloff
+                    // to the wide-view ranking as the footprint shrinks.
+                    float coverage=Mathf.Clamp01((6.5f-range)/4.5f);
+                    near=coverage*coverage*(3f-2f*coverage)*rank.near;
+                    float front=Mathf.Clamp01(z/dist);
+                    axis=front*front;
+                    if(rank.center!=1&&z>0)axis=Mathf.Lerp(.75f,axis,rank.center);
+                    arm=Mathf.Clamp01((3.75f-dist)/2f);
+                }
+                int seen=planned[i],first=counts[i];
+                for(int id=i+cells,level=1;id<counts.Length;id+=cells,level++){
+                    if(counts[id]<=first)continue;
+                    int tier=h.tiers[level];bool held=seen==id;
+                    if(Near&&tier>=2){
+                        float bound=tier>=3?2.8f:7.5f;
+                        // Require enough projected error for a whole detail page.
+                        // This prevents one dense rectangular leaf on a distant wall.
+                        if(Smooth){
+                            float pixels=span/roots[id-cells]*scale;
+                            if(fine){
+                                // Reserve original splats for undersampled surfaces within arm's reach.
+                                if(id>=leaf&&(dist>.72f||pixels<(held?15f:19f)))continue;
+                                bound=id>=leaf?.72f:tier>=3?3.5f:5.25f;
+                                if(pixels<(held?5f:6.5f))continue;
+                            }else{
+                                if(pixels<(held?7f:9f))continue;
+                                bound=tier>=3?2.2f:5.25f;
+                            }
+                        }
+                        if(range>bound*(held?1f:.90f))continue;
+                    }
+                    float bias=Motion?(held?1.24f:slots[id]!=null?1.035f:1f):
+                        slots[id]!=null?(focused?1.12f:1.035f):1f;
+                    if(Adaptive){
+                        bool live=held&&!release;
+                        bias=live?(Flow?4f:FocusDetail?4.25f:Steady?3f:Smooth?2.25f:1.75f):slots[id]!=null?1.15f:1f;
+                        // Prefer leaf detail at the fixation point, avoid distant oversized pages.
+                        if(tier>=2)bias*=rank.deep;
+                        if(Surface&&h.rest==24){
+                            // Reserve more intermediate coverage across the field instead of a few expensive leaves.
+                            if(tier>=3)bias*=.53f+.95f/(1f+off*44f);
+                            else if(tier>=2)bias*=.91f+.56f/(1f+off*22f);
+                        }
+                        else if(tier>=3)bias*=.79f+1.02f/(1f+off*32f);
+                        else if(tier>=2)bias*=.96f+.67f/(1f+off*32f);
+                    }
+                    if(Detail){
+                        if(tier>=2 && tier<3)bias*=1f+near*(1.9f+3.1f*axis);
+                        if(tier>=3)bias*=1f+near*near*axis*axis*6.5f;
+                        if(fine&&tier>=3)bias*=1+rank.near*arm*arm*(2.5f+2.5f*axis);
+                    }
+                    if(distant[i]&&held&&!release)bias*=2f;
+                    priority[id]=weight/roots[id]*bias;
+                    if(Balanced){
+                        // Near a wall, edges of the image have almost the same
+                        // projected sample spacing as its center. Rank by axial
+                        // depth there instead of compounding several center boosts.
+                        float blend=Mathf.Clamp01((4.8f-dist)/2.4f);
+                        float area=Mathf.Clamp(span,.12f,1.3f);
+                        if(z>0&&blend>0){
+                            float depth=Mathf.Max(z,dist*.70f);
+                            float resolution=area/roots[id];
+                            float gain=id>=leaf?.85f:tier>=3?1.12f:tier>=2?1.08f:1;
+                            float stable=held?1.45f:1;
+                            float nearScore=resolution*gain*stable*8f/(depth+.12f)/(1+.18f*edge*edge);
+                            priority[id]=Mathf.Lerp(priority[id],nearScore,blend*blend*(3f-2f*blend));
+                        }
+                    }
+                    candidates.Add(id);
+                }
+            }
+            release=false;
+            Sort(candidates,priority);
+            if(far){
+                Array.Copy(desired,steady,cells);
+                int plan=used,limit=Math.Min(FarBudget,Capacity-3200);
                 foreach(int id in candidates){
-                    if(distant[id%cells])continue;
-                    int cell=id%cells,prev=desired[cell];
+                    int cell=id%cells,prev=steady[cell];
                     if(id<=prev)continue;
                     int extra=h.counts[id]-h.counts[prev];
-                    if(used+extra<=budget){desired[cell]=id;used+=extra;}
+                    if(plan+extra<=limit){steady[cell]=id;plan+=extra;}
                 }
+                foreach(int id in candidates){
+                    int cell=id%cells,extra=h.counts[id]-h.counts[cell];
+                    if(distant[cell]&&steady[cell]==id&&used+extra<=budget){desired[cell]=id;used+=extra;}
+                }
+            }
+            foreach(int id in candidates){
+                if(distant[id%cells])continue;
+                int cell=id%cells,prev=desired[cell];
+                if(id<=prev)continue;
+                int extra=h.counts[id]-h.counts[prev];
+                if(used+extra<=budget){desired[cell]=id;used+=extra;}
+            }
+            // The worker only shares the list of requests.
+            lock(gate){
                 requests.Clear();
                 foreach(int id in candidates)if(desired[id%cells]==id){
                     lastUse[id]=tick;
@@ -605,9 +620,9 @@ namespace RigsV6
                         requests.Add(page);
                     }
                 }
-                if(!Motion)dirty=true;
-                else for(int i=0;i<cells;i++)if(planned[i]!=desired[i]){dirty=true;break;}
             }
+            if(!Motion)dirty=true;
+            else for(int i=0;i<cells;i++)if(planned[i]!=desired[i]){dirty=true;break;}
         }
         public bool DecodeNext(RangeSource source){
             int id=-1;
@@ -735,11 +750,16 @@ namespace RigsV6
         }
         // Keep a complete representation on screen until both the replacement
         // and its entire fade fit. Retain the two sides even if a new plan lands.
+        // Loaded detail that finds no room on display waits for other fades to end.
+        // While some waits, the next plans leave up to Give splats of the budget to the fades.
+        const int Give=4000,Guard=2000;
+        int owed,room;
         void SmoothMap(bool useReserve=false){
             float now=Clock+1;
             int total=0,blocks=0;
             bool pressure=Steady&&allowed<60000&&Selected>allowed+(Flow?1300:2400);
             float Life(int cell)=>Steady&&fastFade[cell]?(Flow?.205f:.108f):Duration;
+            int kept=0;
             // Keep space for pinned proxies while a fast move expands the view.
             // Avoid spending that space on a ready detail page at the fringe.
             bool admitDetail=!Steady||Selected<=Capacity-4000;
@@ -802,11 +822,10 @@ namespace RigsV6
                     // A standing cut can already occupy 61k spots as motion starts.
                     // Even the reserve pass must leave room for newly visible base
                     // cells while the first downgrades finish fading.
-                    guard=useReserve?entryMargin:
-                        h.counts[next]>h.counts[active]?3300:2400;
+                    guard=useReserve?entryMargin:Guard;
                 }
                 if(prior[i]>=0||total+h.counts[next]>Capacity-guard||blocks+Blocks(next)>blockCount){
-                    waiting=true;Deferred++;continue;
+                    waiting=true;Deferred++;kept+=Math.Max(0,h.counts[next]-h.counts[active]);continue;
                 }
                 total+=h.counts[next];blocks+=Blocks(next);
                 prior[i]=active;current[i]=next;since[i]=now;
@@ -815,6 +834,7 @@ namespace RigsV6
                 fastFade[i]=pressure&&h.counts[next]<h.counts[active];
                 Switches++;Blends++;
             }
+            owed=kept;
             // A requested cut always fits the cap. A teleport can require
             // discarding an old cut immediately, never exceeding the hard cap.
             if(total>Capacity||blocks>blockCount){Map();return;}
@@ -856,6 +876,7 @@ namespace RigsV6
             dirty=false;
         }
         void Map(){
+            owed=0;
             Array.Clear(map,0,map.Length);
             int k=0,overlap=Adaptive?Capacity:Math.Min(4096,capacity-allowed);
             int spareBlocks=blockCount-cells-(allowed+63)/64;
@@ -935,7 +956,7 @@ namespace RigsV6
                 Vector3 eye=pending.left.camera;
                 float alignment=Vector3.Dot(lastForward,look);
                 bool moved=!focused||alignment<.99985f||(lastEye-eye).sqrMagnitude>.0004f;
-                if((++step>=(Flow?6:Steady?10:Surface?12:Adaptive?10:6)&&moved)||pending.limit!=lastLimit||alignment<.99f){
+                if((++step>=(Flow?6:Steady?10:Surface?12:Adaptive?10:6)&&(moved||room>0))||pending.limit!=lastLimit||alignment<.99f){
                     step=0;lastEye=eye;lastForward=look;lastLimit=pending.limit;Plan(pending);
                 }
             }
