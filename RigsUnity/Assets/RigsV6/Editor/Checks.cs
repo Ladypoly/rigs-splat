@@ -7,7 +7,7 @@ namespace RigsV6.Editor
 {
     public static partial class Checks
     {
-        public const string Root="Packages/com.sidequest.rigs.player/Runtime/Shaders/";
+        public const string Root="Packages/com.sidequest.creator-sdk.rigs-player/Runtime/Shaders/";
         public const string Sample="Assets/Sample/Perch-v6.bytes";
         public const string Out="../outputs/UnityV6/";
         public static void Validate(){

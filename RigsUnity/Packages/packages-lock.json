@@ -9,7 +9,7 @@
         "com.unity.modules.uielements": "1.0.0"
       }
     },
-    "com.sidequest.rigs.player": {
+    "com.sidequest.creator-sdk.rigs-player": {
       "version": "file:../../packages/RigsPlayer",
       "depth": 0,
       "source": "local",
