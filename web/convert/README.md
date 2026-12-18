@@ -35,7 +35,7 @@ Scans from 750,000 splats become `spatial-gs-1` archives with every splat in the
 node web/convert/node.mjs scene.ply scene.rigs [scale]
 ```
 
-On 18 December 2026 the decompressed pages matched the Unity C# converter (built with .NET 8 outside Unity) byte for byte on a 53,062-splat studio scan. On a 120,000-splat static and a 1.5M-splat spatial test scan, 2 and 8 bytes out of 6.4 MB and 160 MB differed by one in the last bit of a float, from `Math.exp` rounding differently in .NET and JavaScript. Headers and page boxes were identical. The page in headless Chrome 160 wrote exactly the same file as `node.mjs` for PLY, SPZ, SOG and the 1.5M spatial scan. Speed on 4 cores: 1.5M splats in 7–9 s, similar to the C# version. Church-sized scans have not been run in the browser yet.
+On 18 December 2026 the decompressed pages matched the Unity C# converter (built with .NET 8 outside Unity) byte for byte on a 53,062-splat studio scan. On a 120,000-splat static and a 1.5M-splat spatial test scan, 2 and 8 bytes out of 6.4 MB and 160 MB differed by one in the last bit of a float, from `Math.exp` rounding differently in .NET and JavaScript. Headers and page boxes were identical. The page in headless Chrome 160 wrote exactly the same file as `node.mjs` for PLY, SPZ, SOG and the 1.5M spatial scan. Speed on 4 cores: 1.5M splats in 7–9 s, similar to the C# version. A 23.9M-splat church scan (3.64 GB PLY) converted in 82 and 85 s in two runs of headless Edge on the development PC. That output was not compared with the Unity one.
 
 ## Hosted copy
 

@@ -2,9 +2,9 @@
 
 **Play huge Gaussian splat scans and animated splats in Unity, on a PC or on Quest 2.**
 
-![A lioness scan drawn by the RIGS Player in Unity](docs/images/hero.jpg)
+![A church ruin scan drawn by the RIGS Player in Unity](docs/images/hero.jpg)
 
-*1.86 million splats in the file, at most 62,500 drawn per frame. Scan: [Lioness (Panthera Spelaea)](https://superspl.at/scene/7e4e9bcb) by Spenser Dickerson, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted to RIGS.*
+*23.9 million splats in the file, at most 62,500 drawn per frame. Scan: [Church ruin (24M SH2)](https://superspl.at/scene/2a91c8c0) by [cows](https://superspl.at/user/notcows), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), converted to RIGS. [Picture licence](#licences).*
 
 RIGS turns a splat file into a `.rigs` archive. The player streams that archive and draws only the splats that matter for the current view.
 
@@ -18,7 +18,7 @@ RIGS turns a splat file into a `.rigs` archive. The player streams that archive 
 | Browser converter | Convert one file without installing anything | [web/convert](web/convert/README.md) |
 | RIGS Converter | Convert many files inside the Unity Editor | [RigsConverter](packages/RigsConverter/README.md) |
 | RIGS Player | Show `.rigs` files in your own Unity project | [RigsPlayer](packages/RigsPlayer/README.md) |
-| RigsUnity | Test project with a PC simulator and the Quest test app | [docs/testing.md](docs/guides/testing.md) |
+| RigsUnity | Test project with a PC simulator and the Quest test app | [docs/guides/testing.md](docs/guides/testing.md) |
 
 The Unity parts need **Unity 6000.3**. The player also needs **URP 17.3**.
 
@@ -30,7 +30,7 @@ The Unity parts need **Unity 6000.3**. The player also needs **URP 17.3**.
 
 Your file stays on your computer. Nothing is uploaded.
 
-<img src="docs/images/browser-converter.jpg" width="480" alt="The browser converter after converting a scan with 800,000 splats">
+<img src="docs/images/browser-converter.jpg" width="480" alt="The browser converter after converting the church scan with 23.9 million splats">
 
 ## Convert in Unity
 
@@ -43,7 +43,7 @@ Your file stays on your computer. Nothing is uploaded.
 
 With the RIGS Player installed too, **Preview** shows a finished still scan. Drag to turn it, scroll to zoom.
 
-<img src="docs/images/converter-preview.jpg" width="360" alt="Preview of the lioness scan in the converter window">
+<img src="docs/images/converter-preview.jpg" width="360" alt="Preview of the church scan in the converter window">
 
 - PLY and SPLAT need nothing else. SPZ, SOG, KSPLAT and compressed PLY need Node.js 20 or newer on your PC. The packed `.tgz` version of the plugin contains it.
 - The window also lists MINT files and a **Sharpen** option. Both depend on separate tools that are not included here, and the Sharpen tool is for non-commercial research only. [Details](packages/RigsConverter/README.md#use).
@@ -103,7 +103,7 @@ The test project can show a small generated courtyard, so you need no files of y
 2. Open the **RigsUnity** folder in Unity Hub with Unity 6000.3.21f1.
 3. Choose **RIGS → Play Quest 2 simulator**.
 
-![The PC simulator with the generated courtyard and with the lioness scan, both as a stereo pair](docs/images/simulator.jpg)
+![The PC simulator with the generated courtyard and with the church scan, both as a stereo pair](docs/images/simulator.jpg)
 
 Drag to look around, use **W A S D** to move and **Tab** for both eyes. The five scene buttons expect scan files that are not in this repository. Without its file, **Church ruin** shows the courtyard. [All controls](docs/guides/testing.md#run-a-scene-on-pc).
 
@@ -140,6 +140,7 @@ RigsUnity also builds a test app for **Quest 2**. Its menu changes the scene, so
 
 - The **RIGS Player** is [MIT](packages/RigsPlayer/LICENSE.md). The rest of the repository has no licence file yet.
 - Software bundled with the converters keeps its own licence. See the [converter](packages/RigsConverter/README.md#rebuild-the-plugin-file) and [browser](web/convert/vendor/LICENSES.txt) notes.
+- The pictures of the church ruin show a scan by cows and are shared under the same licence, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): credit the author, non-commercial use only.
 - Scans, footage and converted archives are not included.
 
 ## More
