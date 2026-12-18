@@ -22,7 +22,7 @@ On the Church route, Adaptive at 750 px averaged 71.8 fps. High at 1,008 px reac
 
 ## Reproduction
 
-Build with Unity 6000.3.21f1 using `RigsV6.Editor.Checks.HausAndroid`. Install on Quest 2 and copy the archives into the [library folder](README.md#quest-scene-menu). The benchmark is opt-in. The normal scene menu uses Flow. The following Windows commands require an awake, stationary headset, an idle viewer and a verified Quest 2 serial in `$serial`. Keep the headset off during these automatic turns.
+Build with Unity 6000.3.21f1 using `RigsV6.Editor.Checks.HausAndroid`. Install on Quest 2 and copy the archives into the [library folder](docs/testing.md#quest-scene-menu). The benchmark is opt-in. The normal scene menu uses Flow. The following Windows commands require an awake, stationary headset, an idle viewer and a verified Quest 2 serial in `$serial`. Keep the headset off during these automatic turns.
 
 ```powershell
 python tests/quest_silk_run.py --serial $serial --resting FlowChurch SilkChurch SilkHaus FlowHaus FlowLioness SilkLioness
