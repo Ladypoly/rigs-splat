@@ -8,7 +8,7 @@ In **Window → Package Manager → +**, choose one of these:
 
 - **Install package from tarball** and pick `com.sidequest.rigs.converter-1.2.0.tgz`. This one also contains Node.js for Windows.
 - **Install package from disk** and pick `package.json` in this folder.
-- **Install package from git URL** with `https://github.com/Ladypoly/rigs-splat.git?path=/RigsConverter#codex/rigs-splat`. The repository is private, so Git on this PC needs access to it.
+- **Install package from git URL** with `https://github.com/Ladypoly/rigs-splat.git?path=/RigsConverter#main`. The repository is private, so Git on this PC needs access to it.
 
 RigsUnity in this repository already uses the plugin.
 

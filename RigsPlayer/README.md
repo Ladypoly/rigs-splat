@@ -8,7 +8,7 @@ You need Unity 6000.3 with URP 17.3. In **Window → Package Manager → +**, ch
 
 - **Install package from tarball** and pick `com.sidequest.rigs.player-0.1.0.tgz`.
 - **Install package from disk** and pick `package.json` in this folder.
-- **Install package from git URL** with `https://github.com/Ladypoly/rigs-splat.git?path=/RigsPlayer#codex/rigs-player-package`. The repository is private, so Git on this PC needs access to it.
+- **Install package from git URL** with `https://github.com/Ladypoly/rigs-splat.git?path=/RigsPlayer#main`. The repository is private, so Git on this PC needs access to it.
 
 ## Set up
 
