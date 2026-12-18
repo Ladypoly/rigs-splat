@@ -41,11 +41,13 @@ Your file stays on your computer. Nothing is uploaded.
 3. Drop files or folders on the window. Add more at any time, they wait in the queue.
 4. Find the results in `Assets/RIGS/Output`.
 
-![The converter window, empty and while converting](docs/images/converter-queue.png)
+![Sped-up recording of the converter window working through two files](docs/images/converter-queue.webp)
+
+*Sped up. The church scan took 29 seconds here, without Sharpen.*
 
 With the RIGS Player installed too, **Preview** shows a finished still scan. Drag to turn it, scroll to zoom.
 
-<img src="docs/images/converter-preview.jpg" width="360" alt="Preview of the church scan in the converter window">
+<img src="docs/images/converter-preview.webp" width="360" alt="Turning the preview of the church scan in the converter window">
 
 - PLY and SPLAT need nothing else. SPZ, SOG, KSPLAT and compressed PLY need Node.js 20 or newer on your PC. The packed `.tgz` version of the plugin contains it.
 - The window also lists MINT files and a **Sharpen** option. Both depend on separate tools that are not included here, and the Sharpen tool is for non-commercial research only. [Details](packages/RigsConverter/README.md#use).
