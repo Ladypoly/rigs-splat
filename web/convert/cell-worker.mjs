@@ -1,0 +1,13 @@
+// Reduces and encodes one cell or one run of splats at a time for convert-worker.mjs.
+import {runTask} from './core.mjs';
+
+onmessage = async ({data}) => {
+  try {
+    const r = await runTask(data), transfer = [];
+    if (r.rows) transfer.push(r.rows.buffer);
+    if (r.fine) transfer.push(r.coarse.buffer, r.fine.buffer, ...r.pages.map(p => p.buffer));
+    postMessage({ok: r}, transfer);
+  } catch (e) {
+    postMessage({error: e.message || String(e)});
+  }
+};
