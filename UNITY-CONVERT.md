@@ -2,7 +2,7 @@
 
 The converter is the [RigsConverter](RigsConverter/README.md) plugin.
 
-**RIGS → Convert...** turns a splat file into a `.rigs` archive. PLY and SPLAT run entirely in C#. Other formats use an installed tool, listed in the [README](README.md#convert-inside-unity).
+**RIGS → Convert...** turns a splat file into a `.rigs` archive. PLY and SPLAT run entirely in C#. Other formats use an installed tool, listed in the [converter guide](RigsConverter/README.md#use).
 
 Everything below was measured on PC on 18 December 2026. No archive from this converter has run on Quest 2.
 

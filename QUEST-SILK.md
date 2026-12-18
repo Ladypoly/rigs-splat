@@ -34,7 +34,7 @@ Six fixed views held geometry, selection, order and projection constant. Only th
 ## Reproduce
 
 1. Prepare the [Detail references](QUEST-DETAIL.md) and [Flow baseline](QUEST-FLOW.md), including the wider route. To refresh it, use the Unity method `RigsV6.Editor.Checks.FlowRoute` followed by `python tests/detail_report.py route Flow`.
-2. Run the [README Unity batch command](README.md#verify-a-fresh-checkout) with `RigsV6.Editor.Checks.SilkCompare`. Allow at least 11 GB for temporary captures. This records the lighting probe, both approaches and the wider Silk route.
+2. Run the [Unity batch command](docs/testing.md#verify-a-fresh-checkout) with `RigsV6.Editor.Checks.SilkCompare`. Allow at least 11 GB for temporary captures. This records the lighting probe, both approaches and the wider Silk route.
 3. With FFmpeg and libx264 on PATH, run `python tests/silk_report.py lighting close walk route video report`. Open `outputs/SilkPC/index.html`. The 36 fps replay shows every other left-eye frame. Measurements use uncompressed images. The additional scene gallery uses the captures from `RigsV6.Editor.Checks.FlowMenuChecks`.
 
 [Church ruin (24M SH2)](https://superspl.at/scene/2a91c8c0) by cows, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The scan, renders and video stay local.
