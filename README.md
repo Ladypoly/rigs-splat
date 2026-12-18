@@ -18,7 +18,7 @@ RIGS turns a splat file into a `.rigs` archive. The player streams that archive 
 | Browser converter | Convert one file without installing anything | [web/convert](web/convert/README.md) |
 | RIGS Converter | Convert many files inside the Unity Editor | [RigsConverter](packages/RigsConverter/README.md) |
 | RIGS Player | Show `.rigs` files in your own Unity project | [RigsPlayer](packages/RigsPlayer/README.md) |
-| RigsUnity | Test project with a PC simulator and the Quest test app | [docs/guides/testing.md](docs/guides/testing.md) |
+| RigsUnity | Example project with a Quest 2 simulator for the PC | [docs/guides/testing.md](docs/guides/testing.md) |
 
 The Unity parts need **Unity 6000.3**. The player also needs **URP 17.3**.
 
@@ -95,7 +95,7 @@ This needs the renderer step too: run **RIGS → Add to URP renderer** once.
 
 ## Try it without a scan
 
-The test project can show a small generated courtyard, so you need no files of your own.
+The example project can show a small generated courtyard, so you need no files of your own.
 
 1. In the repository folder, run:
 
@@ -107,24 +107,16 @@ The test project can show a small generated courtyard, so you need no files of y
 2. Open the **RigsUnity** folder in Unity Hub with Unity 6000.3.21f1.
 3. Choose **RIGS → Play Quest 2 simulator**.
 
-![The PC simulator with the generated courtyard and with the church scan, both as a stereo pair](docs/images/simulator.webp)
+![The church scan in the PC simulator, one picture for each eye](docs/images/simulator.webp)
 
-Drag to look around, use **W A S D** to move and **Tab** for both eyes. The five scene buttons expect scan files that are not in this repository. Without its file, **Church ruin** shows the courtyard. [All controls](docs/guides/testing.md#run-a-scene-on-pc).
-
-## Quest test app
-
-RigsUnity also builds a test app for **Quest 2**. Its menu changes the scene, source, scale, quality and detail while you look at the scan. Point at an arrow, then pinch or pull the trigger. There is no ready-made APK in this repository.
-
-<img src="docs/images/quest-menu.png" width="460" alt="The Quest menu, drawn on a PC">
-
-[Copy your own files to the headset and choose a quality](docs/guides/testing.md#quest-scene-menu)
+Drag to look around, use **W A S D** to move and **Tab** for both eyes. The simulator opens with the courtyard. The picture shows the church scan, which is not included. [All controls](docs/guides/testing.md#run-a-scene-on-pc).
 
 ## What works today
 
 | Platform | State |
 | --- | --- |
 | Windows, Direct3D 11 | Tested |
-| Quest 2, Vulkan and OpenXR | The renderer is tested in the test app. The separate player package has not run on a headset yet. |
+| Quest 2, Vulkan and OpenXR | The renderer is tested. The separate player package has not run on a headset yet. |
 | Quest 3, other headsets, macOS, Linux | Not tested |
 | Built-in pipeline, HDRP, WebGL | Not supported |
 
@@ -133,7 +125,7 @@ RigsUnity also builds a test app for **Quest 2**. Its menu changes the scene, so
 | Folder | What is in it |
 | --- | --- |
 | [packages](packages) | The two Unity packages: RigsPlayer and RigsConverter |
-| [RigsUnity](RigsUnity) | Unity test project and Quest test app |
+| [RigsUnity](RigsUnity) | Unity example project |
 | [web](web) | Browser converter and web viewers |
 | [tools](tools) | Python converters and local scan servers |
 | [research](research) | Older Python experiments: capture, animation and video |
@@ -149,4 +141,4 @@ RigsUnity also builds a test app for **Quest 2**. Its menu changes the scene, so
 
 ## More
 
-[Test project and Python tools](docs/guides/testing.md) · [Converter measurements](docs/guides/UNITY-CONVERT.md) · [Unity integration](docs/guides/UNITY6.md) · [Animated format](docs/formats/RIGS6.md) · [Quest 2 measurements](docs/quest/QUEST-SILK-DEVICE.md)
+[Example project and Python tools](docs/guides/testing.md) · [Converter measurements](docs/guides/UNITY-CONVERT.md) · [Unity integration](docs/guides/UNITY6.md) · [Animated format](docs/formats/RIGS6.md) · [Quest 2 measurements](docs/quest/QUEST-SILK-DEVICE.md)
