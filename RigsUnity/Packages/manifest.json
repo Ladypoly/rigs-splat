@@ -1,7 +1,7 @@
 {
  "dependencies": {
-   "com.sidequest.rigs.converter": "file:../../packages/RigsConverter",
-   "com.sidequest.rigs.player": "file:../../packages/RigsPlayer",
+   "com.sidequest.creator-sdk.rigs-converter": "file:../../packages/RigsConverter",
+   "com.sidequest.creator-sdk.rigs-player": "file:../../packages/RigsPlayer",
    "com.unity.test-framework": "1.6.0",
    "com.unity.xr.hands": "1.7.3",
    "com.unity.render-pipelines.universal": "17.3.0",
@@ -10,5 +10,5 @@
    "com.unity.modules.jsonserialize": "1.0.0",
    "com.unity.modules.xr": "1.0.0"
  },
- "testables": ["com.sidequest.rigs.player"]
+ "testables": ["com.sidequest.creator-sdk.rigs-player"]
 }
