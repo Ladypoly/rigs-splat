@@ -63,12 +63,14 @@ For [Lioness](https://superspl.at/scene/7e4e9bcb) by Spenser Dickerson (CC Attri
 
 ## Convert inside Unity
 
+The converter is a separate Unity plugin, [RigsConverter](RigsConverter/README.md). RigsUnity already uses it, and it can be installed in other projects without the player.
+
 Choose **RIGS → Convert...**, drop a file on the window and press **Convert**. The result opens as a preview that you can turn, move and zoom.
 
 | Input | What runs | Needs |
 | --- | --- | --- |
 | PLY, SPLAT | C# inside Unity | Nothing else |
-| SPZ, SOG, KSPLAT, compressed PLY | SplatTransform reads the file, then the same C# code | Node.js 22 and `npm ci --prefix gs_import` |
+| SPZ, SOG, KSPLAT, compressed PLY | SplatTransform reads the file, then the same C# code | Node.js 22, then **Install reader** in the window or `npm ci --prefix gs_import` |
 | MINT | `convert_mint.py` | Python with NumPy and the separate `mintfmt` package |
 
 - Scans from 750,000 splats become **spatial** archives and keep every usable splat in the finest level. Smaller scans become **static** archives with at most 200,000 splats on PC and 50,000 on Quest.
@@ -76,7 +78,7 @@ Choose **RIGS → Convert...**, drop a file on the window and press **Convert**.
 - **Sharpen** fits the reduced levels to renders of the full scan with [refine_any.py](gs_import/refine_any.py). It needs an NVIDIA GPU and Python with `diff_gaussian_rasterization`, whose licence is non-commercial.
 - Unity waits with script reloads and play mode until a conversion ends. A failed or cancelled conversion leaves an existing output file unchanged.
 
-The code is in [Editor/Convert](RigsUnity/Assets/RigsV6/Editor/Convert). [Measurements and limits](UNITY-CONVERT.md). `RigsV6.Editor.Checks.ConvertChecks` tests it without any scans.
+The preview needs the RIGS player, so only projects that contain it show one. [Measurements and limits](UNITY-CONVERT.md). `RigsV6.Editor.Checks.ConvertChecks` tests it without any scans.
 
 ## Convert a static scan with Python
 

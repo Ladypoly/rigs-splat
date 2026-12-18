@@ -1,5 +1,6 @@
 {
  "dependencies": {
+   "com.sidequest.rigs.converter": "file:../../RigsConverter",
    "com.unity.xr.hands": "1.7.3",
    "com.unity.render-pipelines.universal": "17.3.0",
    "com.unity.xr.openxr": "1.17.1",

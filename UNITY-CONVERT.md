@@ -1,5 +1,7 @@
 # Converting inside Unity
 
+The converter is the [RigsConverter](RigsConverter/README.md) plugin.
+
 **RIGS → Convert...** turns a splat file into a `.rigs` archive. PLY and SPLAT run entirely in C#. Other formats use an installed tool, listed in the [README](README.md#convert-inside-unity).
 
 Everything below was measured on PC on 18 December 2026. No archive from this converter has run on Quest 2.
@@ -47,5 +49,7 @@ Splats with invalid numbers are left out and counted in the log. Harmonics below
 - KSPLAT is passed to the reader but has not been tested.
 
 ## Tests
+
+The plugin was also tested in an empty Unity 6000.3.21f1 project without the player: installing the reader, cancelling that download, and converting PLY and SPZ.
 
 `RigsV6.Editor.Checks.ConvertChecks` covers harmonics of every degree, both archive types, scaling, broken input, cancelling, and keeping an existing file after a failure. `Checks.ConvertFiles` converts the files listed in `RIGS_CONVERT` and saves two pictures of each still scan. PLY, SPLAT, SPZ 3 and 4, SOG and compressed PLY files were converted this way.

@@ -15,7 +15,7 @@ The user wants the local [progress page](Progress.html) kept open and updated du
 - [README](README.md) covers setup, controls, conversion and the device library.
 - [Quest 2 Flow and Silk results](QUEST-SILK-DEVICE.md) describes the latest headset tests and their limits.
 - [Refitted detail levels](QUEST-REFINE.md) covers the newest quality work: refitted copies of all three scans in `outputs/Sharp`, what extra sublevels cost, and the licence note. They are measured on PC only. The Quest 2 has a new build and the refitted Church, but the speed test is still open.
-- [Converting inside Unity](UNITY-CONVERT.md) covers **RIGS → Convert...**, its C# packer and the optional sharpening of any scan. Its output has not run on Quest 2.
+- [Converting inside Unity](UNITY-CONVERT.md) covers **RIGS → Convert...** from the separate [RigsConverter](RigsConverter/README.md) plugin, its C# packer and the optional sharpening of any scan. Its output has not run on Quest 2.
 - [Range and FOV detail priority](QUEST-PRIORITY.md) covers the Detail menu option, its PC results and limits.
 - [PC Silk experiment](QUEST-SILK.md) and [Church Flow](QUEST-FLOW.md) explain the renderer changes and previous comparisons.
 - The Unity project is [RigsUnity](RigsUnity). Use Unity 6000.3.21f1. The PC simulator is launched through **RIGS → Play Quest 2 simulator**.

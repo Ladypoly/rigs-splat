@@ -1,12 +1,14 @@
 using System;
+using RigsV6.Convert;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
 namespace RigsV6.Editor
 {
     // Draws a converted archive with the real player renderer and splat budget, outside play mode.
-    internal sealed class ConvertPreview : IDisposable
+    internal sealed class ConvertPreview : IConvertPreview
     {
+        [InitializeOnLoadMethod]static void Register()=>ConvertWindow.Preview=path=>new ConvertPreview(path);
         const int W=750,H=824;
         readonly RangeSource source;
         readonly RigsClip clip;
@@ -18,8 +20,9 @@ namespace RigsV6.Editor
         Vector3 target;
         internal float yaw,pitch,distance;
         int tick,quiet;
-        internal bool Busy=>quiet<45;
-        internal int Selected=>pages?.Selected??Mathf.Min(gpu.capacity,clip.info.count);
+        public Texture Image=>image;
+        public bool Busy=>quiet<45;
+        public int Selected=>pages?.Selected??Mathf.Min(gpu.capacity,clip.info.count);
         internal float Radius=>clip.info.radius;
 
         internal ConvertPreview(string path){
@@ -39,19 +42,19 @@ namespace RigsV6.Editor
                 Outside();
             }catch{Dispose();throw;}
         }
-        internal void Outside(){target=home;yaw=20;pitch=12;distance=1.6f*Radius;quiet=0;}
-        internal void Inside(){target=home;yaw=0;pitch=0;distance=.02f*Radius;quiet=0;}
-        internal void Turn(Vector2 d){yaw+=d.x*.25f;pitch=Mathf.Clamp(pitch+d.y*.25f,-89,89);quiet=0;}
-        internal void Pan(Vector2 d){
+        public void Outside(){target=home;yaw=20;pitch=12;distance=1.6f*Radius;quiet=0;}
+        public void Inside(){target=home;yaw=0;pitch=0;distance=.02f*Radius;quiet=0;}
+        public void Turn(Vector2 d){yaw+=d.x*.25f;pitch=Mathf.Clamp(pitch+d.y*.25f,-89,89);quiet=0;}
+        public void Pan(Vector2 d){
             target+=Quaternion.Euler(pitch,yaw,0)*new Vector3(-d.x,d.y,0)*(Mathf.Max(distance,.1f*Radius)*.0025f);quiet=0;
         }
-        internal void Zoom(float d){
+        public void Zoom(float d){
             float step=Mathf.Exp(d*.04f);
             // Close to the target, keep moving forward instead of slowing to a stop.
             if(d<0&&distance<.05f*Radius)target+=Quaternion.Euler(pitch,yaw,0)*Vector3.forward*(.03f*Radius);
             distance=Mathf.Clamp(distance*step,.01f*Radius,8*Radius);quiet=0;
         }
-        internal void Step(){
+        public void Step(){
             var rotation=Quaternion.Euler(pitch,yaw,0);var position=target+rotation*Vector3.back*distance;
             var projection=GL.GetGPUProjectionMatrix(Matrix4x4.Perspective(70,(float)W/H,.01f,10000),true);
             RigsGpu.View Eye(float sign){

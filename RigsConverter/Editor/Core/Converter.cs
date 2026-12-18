@@ -10,7 +10,11 @@ namespace RigsV6.Convert
 {
     public sealed class Options
     {
-        public string source,output,root;
+        public string source,output;
+        // The RIGS repository, for MINT and sharpening. Empty when the plugin is used on its own.
+        public string root="";
+        // SplatTransform's cli.mjs, for formats that the C# reader does not know.
+        public string reader="";
         public float scale=1;
         public bool sharpen;
         public string sharpenPython,mintPython;
@@ -35,12 +39,40 @@ namespace RigsV6.Convert
         public bool Cancelled=>stop.IsCancellationRequested;
         public string Error=>Task?.Exception?.GetBaseException() is Exception e&&!(e is OperationCanceledException)?e.Message:null;
 
+        public bool Setup{get;private set;}
+
         Converter(Options o){options=o;}
         public static Converter Start(Options o){
             var c=new Converter(o);
             c.Task=System.Threading.Tasks.Task.Run(()=>{try{c.Run();}finally{c.clock.Stop();}});
             return c;
         }
+        // Downloads the pinned SplatTransform release with npm. A partial download never reaches the target folder.
+        public static Converter InstallReader(string packageFolder,string target){
+            var c=new Converter(new Options{source="reader"}){Setup=true};
+            c.Task=System.Threading.Tasks.Task.Run(()=>{try{c.Install(packageFolder,target);}finally{c.clock.Stop();}});
+            return c;
+        }
+        void Install(string packageFolder,string target){
+            Report("Downloading the reader",0);
+            string work=target+"-"+Guid.NewGuid().ToString("N").Substring(0,8);
+            Directory.CreateDirectory(work);
+            try{
+                foreach(var name in new[]{"package.json","package-lock.json"})File.Copy(Path.Combine(packageFolder,"Reader~",name),Path.Combine(work,name));
+                const string npm="npm ci --no-audit --no-fund";
+                try{
+                    if(Windows)Process("cmd.exe","/d /c "+npm,work,Say);
+                    else Process("/bin/sh","-lc \""+npm+"\"",work,Say);
+                }catch(Exception e) when(!(e is OperationCanceledException)){throw new Exception("The reader could not be installed. Node.js 22 or newer is needed.\n"+e.Message);}
+                if(!File.Exists(Path.Combine(work,Cli)))throw new FileNotFoundException("The download has no reader in it.");
+                if(Directory.Exists(target))Directory.Delete(target,true);
+                Directory.Move(work,target);
+                Report("Done",1);
+            }finally{
+                try{if(Directory.Exists(work))Directory.Delete(work,true);}catch(Exception e) when(e is IOException||e is UnauthorizedAccessException){Say("Could not remove "+work);}
+            }
+        }
+        static bool Windows=>Path.DirectorySeparatorChar=='\\';
         public void Cancel()=>stop.Cancel();
         void Say(string text)=>Log.Enqueue(text);
         public static string Count(int n)=>n.ToString("N0",CultureInfo.InvariantCulture);
@@ -51,7 +83,13 @@ namespace RigsV6.Convert
             if(ext==".mint")return false;
             using var s=SplatSource.Open(path);return s==null;
         }
-        public static string Reader(string root)=>Path.Combine(root,"gs_import","node_modules","@playcanvas","splat-transform","bin","cli.mjs");
+        static readonly string Cli=Path.Combine("node_modules","@playcanvas","splat-transform","bin","cli.mjs");
+        // First installed reader among these folders, or an empty string.
+        public static string FindReader(params string[] folders){
+            foreach(var f in folders)if(!string.IsNullOrEmpty(f)&&File.Exists(Path.Combine(f,Cli)))return Path.Combine(f,Cli);
+            return "";
+        }
+        public static bool IsRepository(string folder)=>!string.IsNullOrEmpty(folder)&&File.Exists(Path.Combine(folder,"convert_mint.py"))&&File.Exists(Path.Combine(folder,"gs_import","refine_any.py"));
 
         void Run(){
             var o=options;
@@ -68,7 +106,7 @@ namespace RigsV6.Convert
             try{
                 string made=Path.Combine(work,"result.rigs");
                 if(ext==".mint")Mint(source,made);
-                else Splats(source,made,work);
+                else{if(o.sharpen)NeedRepository();Splats(source,made,work);}
                 stop.Token.ThrowIfCancellationRequested();
                 if(o.sharpen&&ext!=".mint"){
                     if(Result.profile!="spatial-gs-1")Say($"Sharpening skipped. It needs at least {Count(RigsPacker.SpatialMinimum)} splats.");
@@ -88,11 +126,11 @@ namespace RigsV6.Convert
             var src=SplatSource.Open(source);
             try{
                 if(src==null){
-                    string cli=Reader(options.root);
-                    if(!File.Exists(cli))throw new FileNotFoundException("This format needs the reader. Run once: npm ci --prefix gs_import");
+                    string cli=options.reader;
+                    if(!File.Exists(cli))throw new FileNotFoundException("This format needs the SplatTransform reader. Install it from the RIGS Convert window.");
                     Report("Reading "+Path.GetExtension(source).TrimStart('.').ToUpperInvariant(),0);
                     string plain=Path.Combine(work,"source.ply");
-                    Process("node",$"\"{cli}\" -q -w \"{source}\" \"{plain}\"",options.root,null);
+                    Process("node",$"\"{cli}\" -q -w \"{source}\" \"{plain}\"",work,null);
                     src=SplatSource.Open(plain)??throw new InvalidDataException("The reader returned an unexpected layout.");
                 }
                 Space(made,src);
@@ -109,7 +147,11 @@ namespace RigsV6.Convert
             if(drive.AvailableFreeSpace<need)throw new IOException($"Drive {drive.Name} needs about {(need/1e9).ToString("F1",CultureInfo.InvariantCulture)} GB free. Pick an output on another drive.");
         }
         static string Floats(float[] v)=>string.Join(" ",Array.ConvertAll(v,x=>x.ToString("R",CultureInfo.InvariantCulture)));
+        void NeedRepository(){
+            if(!IsRepository(options.root))throw new DirectoryNotFoundException("This step runs scripts from the RIGS repository. Choose its folder under Tools.");
+        }
         void Mint(string source,string made){
+            NeedRepository();
             string script=Path.Combine(options.root,"convert_mint.py");
             if(!File.Exists(script)||!Directory.Exists(Path.Combine(options.root,".research","mint-supplied","src","mintfmt")))
                 throw new FileNotFoundException("MINT conversion needs the mintfmt package in .research/mint-supplied/src.");
@@ -149,6 +191,7 @@ namespace RigsV6.Convert
         }
         // Python starts worker processes of its own, so end the whole tree that this conversion started.
         static void Kill(Process p){
+            if(!Windows){try{p.Kill();}catch(InvalidOperationException){}return;}
             try{
                 using var k=System.Diagnostics.Process.Start(new ProcessStartInfo("taskkill",$"/T /F /PID {p.Id}"){UseShellExecute=false,CreateNoWindow=true});
                 k.WaitForExit(5000);p.WaitForExit(5000);

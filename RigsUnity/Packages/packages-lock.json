@@ -1,5 +1,13 @@
 {
   "dependencies": {
+    "com.sidequest.rigs.converter": {
+      "version": "file:../../RigsConverter",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {
+        "com.unity.modules.imgui": "1.0.0"
+      }
+    },
     "com.unity.burst": {
       "version": "1.8.30",
       "depth": 2,
@@ -206,7 +214,7 @@
     },
     "com.unity.modules.imgui": {
       "version": "1.0.0",
-      "depth": 3,
+      "depth": 1,
       "source": "builtin",
       "dependencies": {}
     },

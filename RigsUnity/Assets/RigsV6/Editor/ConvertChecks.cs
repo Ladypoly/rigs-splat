@@ -15,6 +15,7 @@ namespace RigsV6.Editor
                 var c=row.Split('|');
                 var o=new Options{source=c[0],output=c[1],root=Path.GetFullPath("../"),mintPython=Environment.GetEnvironmentVariable("RIGS_PYTHON"),sharpenPython=Environment.GetEnvironmentVariable("RIGS_PYTHON")};
                 if(Environment.GetEnvironmentVariable("RIGS_ROOT") is string root)o.root=root;
+                o.reader=Converter.FindReader(Path.Combine(o.root,"gs_import"));
                 if(c.Length>2)o.scale=float.Parse(c[2],System.Globalization.CultureInfo.InvariantCulture);
                 o.sharpen=c.Length>3&&c[3]=="sharpen";
                 var job=Converter.Start(o);
