@@ -6,7 +6,7 @@ A Unity Editor plugin that turns Gaussian splat files into `.rigs` archives. It 
 
 In **Window → Package Manager → +**, choose one of these:
 
-- **Install package from tarball** and pick `com.sidequest.rigs.converter-1.3.0.tgz`. This one also contains Node.js for Windows.
+- **Install package from tarball** and pick `com.sidequest.creator-sdk.rigs-converter-1.3.1.tgz`. This one also contains Node.js for Windows.
 - **Install package from disk** and pick `package.json` in this folder.
 - **Install package from git URL** with `https://github.com/SideQuestVR/rigs-splat.git?path=/packages/RigsConverter#main`. The repository is private, so Git on this PC needs access to it.
 

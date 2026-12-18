@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "com.sidequest.rigs.converter": {
+    "com.sidequest.creator-sdk.rigs-converter": {
       "version": "file:../../packages/RigsConverter",
       "depth": 0,
       "source": "local",
