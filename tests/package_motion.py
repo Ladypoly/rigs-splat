@@ -7,8 +7,8 @@ def add(z,p):
     if p.is_file():
         z.write(p,p.as_posix(),compress_type=ZIP_STORED if p.suffix in ('.rigs','.apk','.bytes','.png') else ZIP_DEFLATED)
 def common(z):
-    add(z,'QUEST-MOTION.md')
-    add(z,'spatial_server.py')
+    add(z,'docs/quest/QUEST-MOTION.md')
+    add(z,'tools/spatial_server.py')
     add(z,'tests/quest_simulation.py')
     for p in (out/'Motion').rglob('*'):
         if p.parts[2] in ('bind','heldout','tracks.json'):continue
@@ -25,7 +25,7 @@ def build(name,source):
                     if any(part.startswith(('XR 1','XR 2','XR 3')) for part in p.parts): continue
                     if p.suffix in ['.keystore','.jks']:continue
                     add(z,p)
-            for p in Path('gs_import').iterdir():
+            for p in Path('tools/gs_import').iterdir():
                 if p.suffix in ['.json','.py','.md']:add(z,p)
             for p in ['tests/motion_detail.py','tests/motion_results.py','tests/mma_playback.py','tests/motion_dashboard.cjs','tests/spatial_archive.py']:add(z,p)
         else:

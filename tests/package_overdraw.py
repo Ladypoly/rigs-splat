@@ -13,10 +13,10 @@ with ZipFile(target,'w',compression=ZIP_DEFLATED,compresslevel=2) as z:
             if any(part.startswith(('XR 1','XR 2','XR 3')) for part in p.parts): continue
             if p.suffix in ['.keystore','.jks']:continue
             add(p)
-    for p in ['QUEST-OVERDRAW.md','Quest-Near.ps1','convert_mma.py','tests/package_overdraw.py','tests/quest_overdraw.py','tests/near_metrics.py','tests/exterior_metrics.py','tests/church_map.py','tests/tower_reference.py','tests/quest_surface.py','tests/verify_surface.py','spatial_server.py','outputs/Residency/church-license.txt']:
+    for p in ['docs/quest/QUEST-OVERDRAW.md','Quest-Near.ps1','tools/convert_mma.py','tests/package_overdraw.py','tests/quest_overdraw.py','tests/near_metrics.py','tests/exterior_metrics.py','tests/church_map.py','tests/tower_reference.py','tests/quest_surface.py','tests/verify_surface.py','tools/spatial_server.py','outputs/Residency/church-license.txt']:
         add(p)
     for name in ['convert','haus_reference','church_spatial','residency_reference','surface','surface_far','surface_bake']:
-        add(Path('gs_import')/(name+'.py'))
+        add(Path('tools/gs_import')/(name+'.py'))
     for p in (out/'Residency').glob('*-ref*.png'):add(p)
     for mode in ['Near','Indexed','Unscaled']:
         for p in (out/'Residency'/('Exterior-'+mode)).iterdir():add(p)

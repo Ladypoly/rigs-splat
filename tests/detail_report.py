@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 from close_quality import out,score
 root=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(root))
+sys.path.insert(0,str(root/'research'))
 from progress import report
 from steady_metrics import measure
 

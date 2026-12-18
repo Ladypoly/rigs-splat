@@ -1,7 +1,7 @@
 """Compare exact predictors using the same motion tree and unchanged appearance."""
 from pathlib import Path
 import sys
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'research'))
 from temporal import (BASE,ROOT,source,motion_tree,pose_block,references)
 from concurrent.futures import ThreadPoolExecutor
 import json

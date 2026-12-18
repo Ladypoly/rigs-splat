@@ -43,7 +43,7 @@ const selected=study.paths[study.selected]
   const orbit=await page.waitForFrame(f=>f.url().endsWith(selected+'.html'),{timeout:12000})
   await orbit.waitForFunction(()=>document.body.dataset.level==='4')
   assert.match(await orbit.$eval('#stat',el=>el.textContent),/200,000 splats/)
-  proc=spawn('python',['viewer.py',root+selected+'.rigs','--port','8839'],{windowsHide:true,stdio:['ignore','pipe','inherit']})
+  proc=spawn('python',['research/viewer.py',root+selected+'.rigs','--port','8839'],{windowsHide:true,stdio:['ignore','pipe','inherit']})
   await once(proc.stdout,'data')
   const ranges=[]
   page.on('response',r=>{if(r.status()===206)ranges.push(r.headers()['content-range'])})

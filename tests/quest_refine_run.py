@@ -3,7 +3,7 @@ Needs the refitted file active as Church-Refit.rigs, or Church-Refit.new, and th
 Ends with the refitted one active. The viewer draws nothing until the headset's wear sensor is covered."""
 import argparse,json,re,subprocess as sp,sys,time
 from pathlib import Path
-root=Path(__file__).resolve().parents[1];sys.path[:0]=[str(root),str(root/'tests')]
+root=Path(__file__).resolve().parents[1];sys.path[:0]=[str(root/'research'),str(root/'tests')]
 import numpy as np,cv2
 import quest_silk_run as runner
 from progress import report

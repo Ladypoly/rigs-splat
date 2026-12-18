@@ -3,7 +3,7 @@ from pathlib import Path
 import cv2, sys
 import numpy as np
 from scipy.spatial.transform import Rotation
-sys.path.insert(0,'gs_import')
+sys.path.insert(0,'tools/gs_import')
 from haus_reference import draw
 out=Path('outputs/DetailPC')
 out.mkdir(exist_ok=True,parents=True)

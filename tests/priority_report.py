@@ -4,7 +4,7 @@ from collections import defaultdict
 from pathlib import Path
 import cv2,numpy as np
 root=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(root/'tests'));sys.path.insert(0,str(root/'gs_import'))
+sys.path.insert(0,str(root/'tests'));sys.path.insert(0,str(root/'tools/gs_import'))
 from steady_quality import gradient
 out=root/'outputs/Priority'
 scans={'Church':('DetailPC/Church-Refit.rigs',.24),'Haus':('Spatial/Haus-Spatial.rigs',1.),'Lioness':('Motion/scans/Lioness-Spatial.rigs',None)}

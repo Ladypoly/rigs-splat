@@ -3,7 +3,7 @@ import os,sys,json,struct,tempfile,zipfile
 from pathlib import Path
 import cv2,numpy as np
 from scipy.spatial.transform import Rotation
-sys.path.insert(0,'gs_import')
+sys.path.insert(0,'tools/gs_import')
 from haus_reference import read,draw
 from scan_archives import lioness
 out=Path('outputs/QuestSilk')

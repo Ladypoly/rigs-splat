@@ -36,7 +36,7 @@ async function playback(browser,url,frames,mode){
 }
 (async()=>{
   const browser=await puppeteer.launch({headless:true,args:['--enable-unsafe-swiftshader']});
-  const proc=spawn('python',['viewer.py','outputs/Robot.rigs','--port','8812'],{windowsHide:true,stdio:['ignore','pipe','inherit']});
+  const proc=spawn('python',['research/viewer.py','outputs/Robot.rigs','--port','8812'],{windowsHide:true,stdio:['ignore','pipe','inherit']});
   try{
     await once(proc.stdout,'data');
     await playback(browser,'http://127.0.0.1:8812/',148,'HTTP STREAM');
