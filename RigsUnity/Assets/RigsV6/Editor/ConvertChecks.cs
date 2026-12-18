@@ -13,9 +13,8 @@ namespace RigsV6.Editor
         public static void ConvertFiles(){
             foreach(var row in Environment.GetEnvironmentVariable("RIGS_CONVERT").Split(';')){
                 var c=row.Split('|');
-                var o=new Options{source=c[0],output=c[1],root=Path.GetFullPath("../"),mintPython=Environment.GetEnvironmentVariable("RIGS_PYTHON"),sharpenPython=Environment.GetEnvironmentVariable("RIGS_PYTHON")};
-                if(Environment.GetEnvironmentVariable("RIGS_ROOT") is string root)o.root=root;
-                o.reader=Converter.FindReader(Path.Combine(o.root,"gs_import"));
+                var o=ConvertWindow.FindTools(new Options{source=c[0],output=c[1]});
+                if(Environment.GetEnvironmentVariable("RIGS_PYTHON") is string python)o.mintPython=o.sharpenPython=python;
                 if(c.Length>2)o.scale=float.Parse(c[2],System.Globalization.CultureInfo.InvariantCulture);
                 o.sharpen=c.Length>3&&c[3]=="sharpen";
                 var job=Converter.Start(o);
@@ -61,7 +60,7 @@ namespace RigsV6.Editor
                 return path;
             }
             Converter Go(string source,string output,float scale=1){
-                var job=Converter.Start(new Options{source=source,output=output,root=dir,scale=scale});
+                var job=Converter.Start(new Options{source=source,output=output,scale=scale});
                 try{job.Task.Wait();}catch(AggregateException){}
                 return job;
             }
@@ -100,7 +99,7 @@ namespace RigsV6.Editor
             Fails("missing",Path.Combine(dir,"none.ply"),target);
             string self=Make("self.ply",100,0);Fails("wrong output name",self,self);
             Fails("all broken",Make("broken.ply",100,0,100),target);
-            var big=Converter.Start(new Options{source=Path.Combine(dir,"large.ply"),output=target,root=dir});
+            var big=Converter.Start(new Options{source=Path.Combine(dir,"large.ply"),output=target});
             while(big.Progress==0&&!big.Done)System.Threading.Thread.Sleep(1);
             big.Cancel();try{big.Task.Wait();}catch(AggregateException){}
             Require(big.Cancelled&&big.Error==null&&big.Result==null,"cancel "+big.Error);

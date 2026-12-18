@@ -3,7 +3,7 @@ Uses the same rasterizer as refine.py, which has a non-commercial licence."""
 import argparse
 from pathlib import Path
 import numpy as np,torch
-from refine import Archive,Camera,Cuts,Model,dev,save,train
+from refine import Archive,Camera,Cuts,Model,dev,render,save,train
 
 def cameras(model,n,rng):
     """Look at random surfaces from the open space around them, from close up to most of the scan away."""
@@ -39,7 +39,16 @@ def main(source,out,steps,views):
     cuts=Cuts(a,reach);model=Model(a,a.levels-1)
     train(model,cuts,cameras(model,views,rng),steps)
     save(model,out,dict(fitted=1));print('saved',Path(out).stat().st_size,flush=True)
+def check():
+    """Draw one splat and its gradient. Other versions of the rasterizer import fine but take different settings."""
+    p={k:torch.tensor([v],dtype=torch.float32,device=dev) for k,v in dict(xyz=[0,0,2],quat=[1,0,0,0],scale=[-2,-2,-2],alpha=[.9],dc=[[1,1,1]],rest=[[0,0,0]]*8).items()}
+    for v in p.values():v.requires_grad_()
+    img=render(p,Camera([0,0,0],np.eye(3),64,64,64.));img.sum().backward()
+    assert img.max()>.3 and p['scale'].grad.abs().sum()>0,'The rasterizer draws nothing'
+    print('ready',flush=True)
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('source');p.add_argument('out')
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('source',nargs='?');p.add_argument('out',nargs='?');p.add_argument('--check',action='store_true')
     p.add_argument('--steps',type=int,default=16000);p.add_argument('--views',type=int,default=1200);o=p.parse_args()
-    main(o.source,o.out,o.steps,o.views)
+    if o.check:check()
+    elif not o.out:p.error('source and out are required')
+    else:main(o.source,o.out,o.steps,o.views)

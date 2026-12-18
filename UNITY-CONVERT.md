@@ -50,6 +50,6 @@ Splats with invalid numbers are left out and counted in the log. Harmonics below
 
 ## Tests
 
-The plugin was also tested in an empty Unity 6000.3.21f1 project without the player: installing the reader, cancelling that download, and converting PLY and SPZ.
+The plugin was also tested in an empty Unity 6000.3.21f1 project without the player: dropping files, the queue, cancelling, and converting PLY, SPZ and SOG with the included reader.
 
 `RigsV6.Editor.Checks.ConvertChecks` covers harmonics of every degree, both archive types, scaling, broken input, cancelling, and keeping an existing file after a failure. `Checks.ConvertFiles` converts the files listed in `RIGS_CONVERT` and saves two pictures of each still scan. PLY, SPLAT, SPZ 3 and 4, SOG and compressed PLY files were converted this way.

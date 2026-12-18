@@ -6,7 +6,7 @@ A Unity Editor plugin that turns Gaussian splat files into `.rigs` archives. It 
 
 In **Window → Package Manager → +**, choose one of these:
 
-- **Install package from tarball** and pick `com.sidequest.rigs.converter-1.1.0.tgz`.
+- **Install package from tarball** and pick `com.sidequest.rigs.converter-1.2.0.tgz`. This one also contains Node.js for Windows.
 - **Install package from disk** and pick `package.json` in this folder.
 - **Install package from git URL** with `https://github.com/Ladypoly/rigs-splat.git?path=/RigsConverter#codex/rigs-splat`. The repository is private, so Git on this PC needs access to it.
 
@@ -18,14 +18,14 @@ Choose **RIGS → Convert...** and drop files or folders on the window. Each spl
 
 A file that fails or is cancelled does not stop the others. Converting the same file again adds a number to the name, so nothing is replaced.
 
-| Input | Needs |
-| --- | --- |
-| PLY, SPLAT | Nothing else |
-| SPZ, SOG, KSPLAT, compressed PLY | Node.js 22 and one click on **Install reader** once the queue is idle, which downloads SplatTransform 3.13.1 (about 250 MB) into the project's `Library` folder |
-| MINT | Windows, the RIGS repository, Python with NumPy and the separate `mintfmt` package |
-| Sharpen option | Windows, the RIGS repository, an NVIDIA GPU and Python with `diff_gaussian_rasterization`, whose licence is non-commercial |
+| Input | Tools | Where they come from |
+| --- | --- | --- |
+| PLY, SPLAT | None | |
+| SPZ, SOG, KSPLAT, compressed PLY | SplatTransform 3.13.1 and Node.js 20 or newer | SplatTransform is included. Node.js is in the plugin file. With the other two ways to install, it is found on the PC. |
+| MINT | Python 3.10 or newer with NumPy 1.26 or newer, and the `mintfmt` package | Found on the PC. `mintfmt` has no licence, so it cannot be included. |
+| Sharpen option | NVIDIA GPU, Python with PyTorch, Numba and `diff_gaussian_rasterization` | Found on the PC. Each candidate draws a test splat first, and the first that works is used. The rasterizer is licensed for non-commercial research only. |
 
-Outside the RIGS repository, choose its folder under **Options** to enable MINT and Sharpen.
+The search covers `PATH`, python.org installs, conda and virtual environments, nvm, Volta and fnm, plus the folders around the project. **Options** shows what was found, and a path typed there replaces it.
 
 Options apply to the files you add afterwards. Archives can be several gigabytes, so keep `Assets/RIGS` out of version control.
 
@@ -34,8 +34,15 @@ A project with the RIGS player also has a **Preview** button for each finished s
 ## From a script
 
 ```csharp
-var job = RigsV6.Convert.Converter.Start(new RigsV6.Convert.Options { source = "scan.ply", output = "scan.rigs" });
+var job = RigsV6.Convert.Converter.Start(RigsV6.Convert.ConvertWindow.FindTools(
+    new RigsV6.Convert.Options { source = "scan.ply", output = "scan.rigs" }));
 job.Task.Wait();
 ```
 
 `Task.Wait` throws if the conversion fails.
+
+## Rebuild the plugin file
+
+`python RigsConverter/Build~/pack.py` refreshes the included scripts and SplatTransform from this repository and writes the `.tgz` to `outputs/Converter`. Run it after changing `convert_mint.py`, `refine.py` or `refine_any.py`. It needs `npm ci --prefix gs_import` and Node.js 22.22.0 for Windows.
+
+Licences: Node.js, SplatTransform, SPZ and PlayCanvas in `Reader~`, the fonts in `Editor/Window/Fonts/OFL.txt`. The look follows the [AltVR branding](https://altvr.app/branding).

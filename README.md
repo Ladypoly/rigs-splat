@@ -70,8 +70,8 @@ Choose **RIGS → Convert...** and drop files or folders on the window. They are
 | Input | What runs | Needs |
 | --- | --- | --- |
 | PLY, SPLAT | C# inside Unity | Nothing else |
-| SPZ, SOG, KSPLAT, compressed PLY | SplatTransform reads the file, then the same C# code | Node.js 22, then **Install reader** in the window or `npm ci --prefix gs_import` |
-| MINT | `convert_mint.py` | Python with NumPy and the separate `mintfmt` package |
+| SPZ, SOG, KSPLAT, compressed PLY | SplatTransform reads the file, then the same C# code | Node.js 20 or newer, found automatically. The packed plugin file includes it. |
+| MINT | `convert_mint.py` | Python with NumPy and the separate `mintfmt` package, both found automatically |
 
 - Scans from 750,000 splats become **spatial** archives and keep every usable splat in the finest level. Smaller scans become **static** archives with at most 200,000 splats on PC and 50,000 on Quest.
 - **Metres per unit** rescales the scan. The viewer loads the finest detail within about 2 m, so a scan in other units needs this.
