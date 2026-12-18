@@ -65,7 +65,7 @@ For [Lioness](https://superspl.at/scene/7e4e9bcb) by Spenser Dickerson (CC Attri
 
 The converter is a separate Unity plugin, [RigsConverter](RigsConverter/README.md). RigsUnity already uses it, and it can be installed in other projects without the player.
 
-Choose **RIGS → Convert...**, drop a file on the window and press **Convert**. The result opens as a preview that you can turn, move and zoom.
+Choose **RIGS → Convert...** and drop files or folders on the window. They are converted one by one into `Assets/RIGS/Output`, which Git ignores, and more can be dropped at any time. **Preview** opens a finished still scan that you can turn, move and zoom.
 
 | Input | What runs | Needs |
 | --- | --- | --- |
@@ -76,7 +76,7 @@ Choose **RIGS → Convert...**, drop a file on the window and press **Convert**.
 - Scans from 750,000 splats become **spatial** archives and keep every usable splat in the finest level. Smaller scans become **static** archives with at most 200,000 splats on PC and 50,000 on Quest.
 - **Metres per unit** rescales the scan. The viewer loads the finest detail within about 2 m, so a scan in other units needs this.
 - **Sharpen** fits the reduced levels to renders of the full scan with [refine_any.py](gs_import/refine_any.py). It needs an NVIDIA GPU and Python with `diff_gaussian_rasterization`, whose licence is non-commercial.
-- Unity waits with script reloads and play mode until a conversion ends. A failed or cancelled conversion leaves an existing output file unchanged.
+- Unity waits with script reloads and play mode until a conversion ends. Existing archives are never replaced. A repeated name gets a number.
 
 The preview needs the RIGS player, so only projects that contain it show one. [Measurements and limits](UNITY-CONVERT.md). `RigsV6.Editor.Checks.ConvertChecks` tests it without any scans.
 

@@ -86,3 +86,6 @@ web/NOTICE-4dgs.txt
 *.mov
 *.aab
 *.key
+# Archives made by RIGS > Convert
+RigsUnity/Assets/RIGS/
+RigsUnity/Assets/RIGS.meta
