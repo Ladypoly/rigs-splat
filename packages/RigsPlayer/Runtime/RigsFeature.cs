@@ -45,6 +45,7 @@ namespace RigsV6
                 }
                 foreach(var player in RigsPlayer.Active){
                     if(!player.Ready || (camera.camera.cullingMask&(1<<player.gameObject.layer))==0)continue;
+                    if(RigsPlayer.Hides!=null&&RigsPlayer.Hides(player,camera.camera))continue;
                     var gpu=player.gpu;
                     var key=(gpu,camera.camera);
                     if(prepare){
@@ -58,9 +59,9 @@ namespace RigsV6
                         gpu.Passes++;
                         gpu.Ndc=left.vp.MultiplyPoint(gpu.clip.Center);
                         var request=new RigsGpu.Request{left=left,right=stereo?Eye(1):left,width=w,height=h,
-                            frame=player.Frame,limit=player.Limit,instanced=stereo&&!SystemInfo.supportsMultiview};
+                            frame=player.Frame,limit=player.Limit,instanced=stereo&&!SystemInfo.supportsMultiview,follower=!player.Follows(camera.camera)};
                         if(scene!=null){scene.Add(player,request,model);continue;}
-                        gpu.clip.spatial?.Observe(request);
+                        if(!request.follower)gpu.clip.spatial?.Observe(request);
                         requests[key]=request;
                         // Buffers live across frames. Explicit global ordering keeps the compute
                         // work on the graphics queue before the consuming transparent draw.

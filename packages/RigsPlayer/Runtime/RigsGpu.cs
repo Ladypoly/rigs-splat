@@ -28,6 +28,8 @@ namespace RigsV6
             public int width,height,frame,limit;
             // Multiview broadcasts one instance. SPI uses an instance per eye.
             public bool instanced;
+            // This view shows the pages that another camera chose.
+            public bool follower;
 #if UNITY_EDITOR
             // Permit independent lighting measurements with a fixed projection and order.
             internal Vector3? lightProbe;
@@ -251,7 +253,7 @@ namespace RigsV6
             Scratch();
             EyeWidth=r.width;
             if(clip.animated!=null&&clip.animated.Front==null)return;
-            clip.spatial?.RefreshTurn(this,r);
+            if(!r.follower)clip.spatial?.RefreshTurn(this,r);
             var light=.5f*(r.left.camera+r.right.camera);
 #if UNITY_EDITOR
             if(r.lightProbe.HasValue){light=r.lightProbe.Value;refresh=true;}

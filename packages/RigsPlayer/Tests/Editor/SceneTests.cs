@@ -54,6 +54,18 @@ namespace RigsV6.Tests
             if(stereo){cmd.DisableShaderKeyword("STEREO_INSTANCING_ON");cmd.SetInstanceMultiplier(1);}
             Graphics.ExecuteCommandBuffer(cmd);
         }
+        // Saving resets the plain numbers of materials that are not assets.
+        [Test] public void SavingTheProjectKeepsThePicture(){
+            const string path="Assets/rigs-save-test.asset";
+            Add(Still(),Vector3.left*3);Add(Still(),Vector3.right*3);
+            var rt=GpuFixture.Target(false);var asset=new Mesh();
+            try{
+                UnityEditor.AssetDatabase.CreateAsset(asset,path);
+                Draw(rt,false,15);int before=GpuFixture.Lit(rt);Assert.Greater(before,500);
+                UnityEditor.EditorUtility.SetDirty(asset);UnityEditor.AssetDatabase.SaveAssets();
+                Draw(rt,false,15);Assert.AreEqual(before,GpuFixture.Lit(rt),.02*before);
+            }finally{UnityEditor.AssetDatabase.DeleteAsset(path);GpuFixture.Release(rt);}
+        }
         Camera camera;
         Camera Camera(){
             if(camera)return camera;

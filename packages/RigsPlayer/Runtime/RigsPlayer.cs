@@ -20,8 +20,9 @@ namespace RigsV6
     }
 
     /// <summary>Opens, streams and plays one .rigs archive. Needs the RIGS renderer feature on the active URP renderer.</summary>
+    // Outside play mode the Scene view shows the clip too. There the editor assembly calls EditStep, see ScenePreview.
     [AddComponentMenu("RIGS/RIGS Player")]
-    [DisallowMultipleComponent]
+    [DisallowMultipleComponent,ExecuteAlways]
     public sealed class RigsPlayer : MonoBehaviour
     {
         internal const int MinBudget=25000,MaxBudget=400000;
@@ -30,7 +31,9 @@ namespace RigsV6
         [Tooltip("Embedded archive. Leave empty to use Source.")]
         [SerializeField] internal TextAsset clip;
         [Tooltip("File path, or an HTTPS address of a server with range requests.")]
-        [SerializeField,FormerlySerializedAs("streamUrl")] internal string source;
+        [SerializeField,FormerlySerializedAs("streamUrl"),Delayed] internal string source;
+        [Tooltip("Show the clip in the Scene view and the Game view while the editor is not playing. Movies show their first frame.")]
+        [SerializeField] internal bool showInEditMode=true;
         [Tooltip("Play animated clips as soon as they open.")]
         [SerializeField] bool playing=true;
         [SerializeField] bool loop=true;
@@ -114,7 +117,7 @@ namespace RigsV6
             if(string.IsNullOrWhiteSpace(pathOrUrl))throw new ArgumentException("Give a file path or an address",nameof(pathOrUrl));
             clip=null;source=pathOrUrl.Trim();Restart();
         }
-        void Restart(){if(isActiveAndEnabled)Open(0);else frame=0;}
+        void Restart(){frame=0;if(live&&isActiveAndEnabled)Open(0);else shown=default;}
         /// <summary>Closes the clip and frees its memory.</summary>
         public void Unload(){clip=null;source=null;frame=0;Release();}
         /// <summary>Starts or resumes. A clip that stopped at its end starts over.</summary>
@@ -149,6 +152,37 @@ namespace RigsV6
         // A held player decodes and fills its buffers, but the renderer feature skips it.
         internal bool Held{get=>held;set{held=value;if(held){Active.Remove(this);RigsScene.Trim();}}}
 
+        // ---- Outside play mode ------------------------------------------------------------------------------------
+
+        // Splats of a spatial scan in the Scene view. There is no frame rate to follow, so the number is fixed.
+        const int EditBudget=200000;
+        internal static readonly List<RigsPlayer> Edited=new List<RigsPlayer>();
+        // The camera that decides which pages of a spatial scan load. Null lets every camera do so, as in play mode.
+        internal static Camera Lead;
+        // The editor hides objects per camera, for example those outside an open prefab.
+        internal static Func<RigsPlayer,Camera,bool> Hides;
+        internal Exception editFailure;
+        bool live,previewing; // live: this object plays. An open prefab does not, even during play mode.
+        (TextAsset,string) shown;
+        float editStart;
+        internal bool Follows(Camera camera)=>live||!Lead||!camera||camera==Lead;
+        // Opens, replaces or closes the clip after a change in the inspector, then streams it.
+        internal void EditStep(){
+            bool want=showInEditMode&&(clip||!string.IsNullOrWhiteSpace(source));
+            if(!want){EndPreview();return;}
+            if(!previewing){previewing=true;shown=default;RigsScene.Enter(this);}
+            if(shown!=(clip,source)){
+                shown=(clip,source);editFailure=null;editStart=Time.realtimeSinceStartup;
+                Open(0);
+            }
+            Step();
+        }
+        void EndPreview(){
+            if(!previewing)return;
+            previewing=false;shown=default;editFailure=null;
+            Release();RigsScene.Leave(this);
+        }
+
         static void DeviceSpatial(SpatialCache pages){pages.EnableResidency(RigsDevice.Most);pages.EnableFlow();}
         internal static void DefaultSpatial(SpatialCache pages){pages.EnableResidency();pages.EnableFlow();}
         internal static void DefaultGpu(RigsGpu gpu){
@@ -164,10 +198,18 @@ namespace RigsV6
         bool Fine=>loadFineDetail&&!Application.isMobilePlatform;
         int MovieBudget=>quality==RigsQuality.Fixed?visibleBudget:Application.isMobilePlatform?AutoQuality.MaxSplats:int.MaxValue;
 
-        void OnEnable(){RigsScene.Enter(this);if(clip||!string.IsNullOrWhiteSpace(source))Open(frame);}
-        void OnDisable(){if(Ready)frame=Frame;Release();RigsScene.Leave(this);}
+        void OnEnable(){
+            live=Application.IsPlaying(this);
+            if(!live){Edited.Add(this);return;}
+            RigsScene.Enter(this);if(clip||!string.IsNullOrWhiteSpace(source))Open(frame);
+        }
+        void OnDisable(){
+            if(!live){Edited.Remove(this);EndPreview();return;}
+            if(Ready)frame=Frame;
+            Release();RigsScene.Leave(this);
+        }
         // A server that takes its time holds up other clips for a moment only.
-        internal bool Opening=>network!=null&&gpu==null&&Time.unscaledTime-opened<3;
+        internal bool Opening=>network!=null&&gpu==null&&Time.realtimeSinceStartup-opened<3;
         float opened;
         internal bool Waiting{get;private set;}
 
@@ -178,7 +220,7 @@ namespace RigsV6
             if(RigsScene.MayOpen(this))Connect();
         }
         void Connect(){
-            Waiting=false;opened=Time.unscaledTime;openFine=Fine;openSlots=detailSlots;
+            Waiting=false;opened=Time.realtimeSinceStartup;openFine=Fine;openSlots=detailSlots;
             try{
                 string url=null,path=null;byte[] bytes=null;
                 if(clip)bytes=clip.bytes;
@@ -217,15 +259,21 @@ namespace RigsV6
         }
         // A still scan beside others. It must not make the whole view coarser than a world on its own does.
         bool Prop=>RigsScene.Shared&&gpu.clip.IsStatic&&gpu.clip.spatial==null;
+        int ScanBudget=>quality==RigsQuality.Fixed?visibleBudget:live?0:EditBudget;
         // Pick the controllers for this clip and the current settings.
         void Control(){
             StopControl();
             applied=(quality,adaptiveResolution,visibleBudget,Prop);
             if(held)return;
             var d=gpu.clip;
+            if(!live){
+                // No controllers: the frame rate means nothing here, and the render scale belongs to the project.
+                if(d.animated!=null)d.animated.Visible=quality==RigsQuality.Fixed?visibleBudget:int.MaxValue;
+                return;
+            }
             bool mobile=Application.isMobilePlatform,scale=mobile&&adaptiveResolution,still=d.IsStatic&&!d.Movie;
             if(d.spatial?.Adaptive==true){
-                d.spatial.FixedBudget=quality==RigsQuality.Fixed?visibleBudget:0;
+                d.spatial.FixedBudget=ScanBudget;
                 var steps=AutoQuality.Scan(RigsDevice.Current,d.spatial.Most,scale,d.spatial.FixedBudget,out int start);
                 if(steps.Length>1)auto=new AutoQuality(this,steps,start,scale);
             }
@@ -246,10 +294,12 @@ namespace RigsV6
             Release();
             // An error, not an exception: a missing file or a broken stream is a problem with the content, and an app
             // may treat logged exceptions as its own faults.
-            Debug.LogError("RIGS cannot play this clip: "+e,this);
+            if(live)Debug.LogError("RIGS cannot play this clip: "+e,this);
+            else{editFailure=e;Debug.LogWarning("RIGS cannot show this clip: "+e.Message,this);}
             Failed?.Invoke(e);
         }
-        void Update(){
+        void Update(){if(live)Step();}
+        void Step(){
             if(Waiting&&RigsScene.MayOpen(this))Connect();
             if(network==null)return;
             if(network.failure!=null){Fail(network.failure);return;}
@@ -264,16 +314,17 @@ namespace RigsV6
             if(Stale()){Open(frame);return;}
             if(RigsScene.Shared){gpu.MakeLevels();gpu.TakeLevels();}
             if(applied!=(quality,adaptiveResolution,visibleBudget,Prop))Control();
-            Solid();
+            if(live)Solid();
             var pages=gpu.clip.spatial;
             if(pages!=null){
                 if(pages.Flow)pages.Priority=detailPriority;
-                pages.FixedBudget=quality==RigsQuality.Fixed?visibleBudget:0;
+                pages.FixedBudget=ScanBudget;
+                if(!live)pages.ReplayTime=Time.realtimeSinceStartup-editStart;
             }
             auto?.Update();
             network.Upload(gpu);
             if(SystemInfo.supportsAsyncGPUReadback)network.Feedback(gpu);
-            if(!network.Show(frame)||!playing||FrameCount<2)return;
+            if(!network.Show(frame)||!live||!playing||FrameCount<2)return;
             clock+=Time.deltaTime*FramesPerSecond*speed;
             int advance=(int)clock;clock-=advance;
             if(advance==0)return;

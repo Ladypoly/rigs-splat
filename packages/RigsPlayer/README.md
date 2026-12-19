@@ -6,15 +6,17 @@ A Unity package that streams and plays `.rigs` Gaussian splat archives in URP. I
 
 You need Unity 6000.3 with URP 17.3. In **Window → Package Manager → +**, choose one of these:
 
-- **Install package from tarball** and pick `com.sidequest.creator-sdk.rigs-player-0.1.13.tgz`.
+- **Install package from tarball** and pick `com.sidequest.creator-sdk.rigs-player-0.1.14.tgz`.
 - **Install package from disk** and pick `package.json` in this folder.
 - **Install package from git URL** with `https://github.com/SideQuestVR/rigs-splat.git?path=/packages/RigsPlayer#main`. The repository is private, so Git on this PC needs access to it.
 
 ## Set up
 
 1. Choose **RIGS → Create viewer**. This also adds the RIGS feature to your URP renderers.
-2. In the inspector, press **Choose .rigs file...** or type an address under **Source**.
-3. Press Play.
+2. In the inspector, press **Choose .rigs file...** or type an address under **Source**. The scan appears in the Scene view.
+3. Press Play to see movies move and to use colliders.
+
+Outside play mode, a spatial scan draws up to 200,000 splats with `Auto` quality, and the Scene view in front decides which detail loads. Turn off **Show In Edit Mode** to keep a viewer empty until you press Play. This setting does not affect builds.
 
 **RIGS → Add to URP renderer** does the renderer step alone, for example after you add a quality level.
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.14
+
+- New: the Scene view and the Game view show the clip as soon as you choose a file, without play mode. Turn off **Show In Edit Mode** on a player to stop this. Movies show their first frame, and colliders are still made in play mode only.
+- An object that is hidden with the eye in the Hierarchy, or lies outside an open prefab, is no longer drawn in the Scene view.
+- Fixed: with two or more players in a scene, all clips disappeared in the editor after the scene or project was saved.
+
 ## 0.1.13
 
 - Fixed: with `Auto`, a change of the render scale on a headset was followed by more steps down, to the lowest scale. The stall of the change itself counted as a slow GPU. Seen on Quest 2.

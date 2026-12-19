@@ -92,7 +92,7 @@ namespace RigsV6
                 Capacity=(splats+splats/8+16383)/16384*16384;last=null;
                 rows=new ComputeBuffer(Capacity,64);keys=new ComputeBuffer(Capacity,8);sorted=new ComputeBuffer(Capacity,8);
                 hist=new ComputeBuffer(32*(Capacity/128),4);quads=RigsGpu.Quads(Capacity);
-                material.SetBuffer("_SplatData",rows);material.SetBuffer("_Order",sorted);material.SetInteger("_RowCapacity",Capacity);
+                material.SetBuffer("_SplatData",rows);material.SetBuffer("_Order",sorted);
             }
             void Free(){rows?.Release();keys?.Release();sorted?.Release();hist?.Release();quads?.Release();}
             internal void Begin(ComputeCommandBuffer cmd){cmd.SetBufferData(total,zero);}
@@ -107,6 +107,8 @@ namespace RigsV6
             internal void Draw(RasterCommandBuffer cmd,MaterialPropertyBlock properties,bool instanced){
                 // Args already contain both SPI eyes. Restore URP's multiplier after our one draw.
                 if(instanced)cmd.SetInstanceMultiplier(1);
+                // Not on the material: the editor resets plain numbers there whenever the scene is saved.
+                properties.SetInteger("_RowCapacity",Capacity);
                 cmd.DrawProceduralIndirect(quads,Matrix4x4.identity,material,0,MeshTopology.Triangles,args,0,properties);
                 if(instanced)cmd.SetInstanceMultiplier(2);
             }
@@ -139,7 +141,7 @@ namespace RigsV6
                 foreach(var c in views.Keys)if(!c)gone.Add(c);
                 foreach(var c in gone){views[c].Dispose();views.Remove(c);}
                 gone.Clear();
-                views[camera]=view=new View();
+                views[camera]=view=new View{camera=camera};
             }
             return view;
         }
@@ -161,6 +163,7 @@ namespace RigsV6
         internal sealed class View
         {
             internal readonly List<Item> shown=new List<Item>();
+            internal Camera camera;
             readonly Dictionary<RigsGpu,Item> items=new Dictionary<RigsGpu,Item>();
             readonly List<RigsGpu> old=new List<RigsGpu>();
             readonly MaterialPropertyBlock properties=new MaterialPropertyBlock();
@@ -321,7 +324,7 @@ namespace RigsV6
                 bool changed=shown.Count!=lastCount;lastCount=shown.Count;
                 for(int k=0;k<shown.Count;k++){
                     var i=shown[k];var pages=i.gpu.clip.spatial;
-                    if(pages!=null){
+                    if(pages!=null&&i.player.Follows(camera)){
                         // Steps of 2,500, because every change makes the scan choose its detail again.
                         float give=Math.Max(50000,pages.TierBudget)-i.share;
                         int now=pages.Ceded;
