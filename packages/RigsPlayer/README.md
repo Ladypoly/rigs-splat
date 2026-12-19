@@ -117,7 +117,7 @@ The player reads the type from the archive, so there is nothing to choose.
 | `anim-1` | Movie with curve-coded motion. Older files name it `mint-gs-1` and still play. | Up to 400,000 on desktop. 40,000 to 120,000 on mobile with `Auto`. |
 | No profile | Animated surface | Up to 200,000 on desktop, 50,000 on mobile |
 
-**Smaller files:** still and spatial scans come with plain pages (`zlib-planes`) or compact pages (`zlib-quant-1`). Compact pages store positions in 14 bits per run of 64 splats, rotations in 30 bits, sizes in 10 bits and opacity, colour and harmonics in 8 bits. They are about a third to a half smaller and look the same. The player reads both and needs version 0.1.15 or later for compact pages. Older players refuse such a file with an error.
+**Smaller files:** still and spatial scans come with plain pages (`zlib-planes`) or compact pages (`zlib-quant-1`). Compact pages store positions in 14 bits per run of 64 splats, rotations in 30 bits, sizes in 10 bits and opacity, colour and harmonics in 8 bits. They are about a third to a half smaller and look the same. The player reads both and needs version 0.1.15 or later for compact pages. Older players refuse such a file with an error. `node tools/gs_import/compact.mjs in.rigs out.rigs` rewrites an existing archive with compact pages.
 
 **Size:** at scale 1, scans and movies have a radius of 5.9 units around the object's position. Surface clips keep the size in the file. Use a uniform, positive scale.
 

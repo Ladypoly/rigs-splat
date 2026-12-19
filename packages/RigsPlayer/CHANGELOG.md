@@ -3,7 +3,7 @@
 ## 0.1.15
 
 - New: reads compact pages (`zlib-quant-1`) in still and spatial scans. The converters write them by default. Files are about a third to a half smaller: a 2,000,000-splat scan without harmonics went from 78.8 MB to 51.0 MB, a 4,740,289-splat scan from 166.7 MB to 106.8 MB. Older archives play as before.
-- Not measured yet: loading time of compact pages on Quest 2.
+- Quest 2, 19 December 2026, Church route of 1,800 frames run as plain, compact, compact, plain: 71.8 fps, 14.2 ms at the 95th percentile and one late frame in all four runs. Pages loaded 19,502 to 19,585 times in each, with 2.7 to 2.8 pages missing on average. The compact Church is 1,077 MB instead of 2,065 MB. How it looks in the headset was not compared.
 
 ## 0.1.14
 
