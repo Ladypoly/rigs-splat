@@ -1,4 +1,4 @@
-// Runs one conversion off the page. Messages in: {type:'start', file, handle, scale, collider} or {type:'cancel'}.
+// Runs one conversion off the page. Messages in: {type:'start', file, handle, scale, collider, compact} or {type:'cancel'}.
 // Messages out: progress, done (with a Blob when no save handle was given) and error.
 import {openSource, InputError} from './source.mjs';
 import {convert} from './pack.mjs';
@@ -75,7 +75,7 @@ onmessage = async ({data}) => {
   if (data.type === 'cancel') { abort?.abort(); return; }
   if (data.type !== 'start') return;
   abort = new AbortController();
-  const {file, handle, scale, collider} = data;
+  const {file, handle, scale, collider, compact = true} = data;
   let last = 0, sink = null, temp = null, pool = null;
   const report = (stage, fraction) => {
     const now = performance.now();
@@ -95,7 +95,7 @@ onmessage = async ({data}) => {
     }
     sink = await sinkFor(handle); temp = await tempStore();
     pool = workerPool(Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1)));
-    const result = await convert({source: src, scale, sink, temp, pool, report, collider, preview: true, signal: abort.signal});
+    const result = await convert({source: src, scale, sink, temp, pool, report, collider, compact, preview: true, signal: abort.signal});
     result.seconds = (performance.now() - t0) / 1000;
     postMessage({type: 'done', result, blob: sink.blob}, result.preview ? [result.preview.rec.buffer] : []);
   } catch (e) {

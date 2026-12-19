@@ -1,6 +1,6 @@
 {
   "name": "com.sidequest.creator-sdk.rigs-player",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "displayName": "RIGS Player",
   "description": "Streams and plays .rigs Gaussian splat archives in URP, on Windows and in standalone VR.",
   "unity": "6000.3",

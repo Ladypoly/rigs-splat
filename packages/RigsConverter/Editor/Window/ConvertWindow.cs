@@ -15,7 +15,7 @@ namespace RigsV6.Convert
         [Serializable] sealed class Settings
         {
             public float scale=1;
-            public bool sharpen,fullSpeed;
+            public bool sharpen,fullSpeed,compact=true;
             public Vector3 mintUp=new Vector3(.0901f,.5425f,.8352f),mintCenter=new Vector3(0,.18f,-.14f);
         }
         [Serializable] sealed class Item
@@ -105,7 +105,7 @@ namespace RigsV6.Convert
             var s=next.settings;
             next.state=State.Running;next.output=FreeName(next.source);current=next;Save();
             Begin(Converter.Start(FindTools(new Options{source=next.source,output=next.output,scale=s.scale,
-                sharpen=s.sharpen&&!next.Mint,fullSpeed=s.fullSpeed,
+                sharpen=s.sharpen&&!next.Mint,fullSpeed=s.fullSpeed,compact=s.compact,
                 mintUp=new[]{s.mintUp.x,s.mintUp.y,s.mintUp.z},mintCenter=new[]{s.mintCenter.x,s.mintCenter.y,s.mintCenter.z}})));
         }
         // A script reload or play mode would end the worker, so both wait until the conversion is over.
@@ -322,6 +322,9 @@ namespace RigsV6.Convert
             var full=new Toggle("Use full speed"){value=settings.fullSpeed,tooltip="Uses nearly all processor threads and the whole graphics card."};
             full.RegisterValueChangedCallback(e=>settings.fullSpeed=e.newValue);panel.Add(full);
             Text(panel,"Off keeps your PC usable while we convert. It takes a bit longer.","small","hint");
+            var compact=new Toggle("Smaller file"){value=settings.compact,tooltip="Stores splats with fewer bits. About a third to a half smaller, with no visible difference."};
+            compact.RegisterValueChangedCallback(e=>settings.compact=e.newValue);panel.Add(compact);
+            Text(panel,"Needs RIGS Player 0.1.15 or later. Turn off for older players. Sharpened scans are not made smaller yet.","small","hint");
             bool can=Tools.Get(Tools.SharpenPython)!="";
             var sharpen=new Toggle("Sharpen on the GPU"){value=settings.sharpen&&can,tooltip="Fits the reduced levels to renders of the full scan."};
             sharpen.RegisterValueChangedCallback(e=>settings.sharpen=e.newValue);sharpen.SetEnabled(can);panel.Add(sharpen);

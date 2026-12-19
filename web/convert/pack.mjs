@@ -9,16 +9,17 @@
 //   pool    {run(task, transfer) => Promise, size}
 //   report  (stage, fraction) => void
 //   collider  {triangles, area} adds one collision mesh to the header, area 0 picks the part of the scan to cover
+//   compact   false writes the larger pages that players before 0.1.15 read
 //   preview   true also returns the records of the 200,000 splat level (or of all splats, if fewer) for preview.mjs
 import {FIXED, InputError} from './source.mjs';
-import {Points, percentile, split, order, records, deflate, crc32, real, stride} from './core.mjs';
+import {Points, percentile, split, order, records, deflate, crc32, real, stride, quantise, squeeze, COMPACT} from './core.mjs';
 import {buildCollider, encodeCollider, COLUMNS} from './collider.mjs';
 
 export const SPATIAL_MINIMUM = 750000;
 const BASE = 50000, SECOND = 200000, CHUNK = 65536;
 const fr = Math.fround;
 
-export async function convert({source: src, scale = 1, sink, temp, pool, report = () => {}, signal, memory = 512 << 20, collider = null, preview = false}) {
+export async function convert({source: src, scale = 1, sink, temp, pool, report = () => {}, signal, memory = 512 << 20, collider = null, preview = false, compact = true}) {
   if (!(scale > 0) || !Number.isFinite(scale)) throw new InputError('Scale must be above zero.');
   scale = fr(scale);
   const stop = () => { if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError'); };
@@ -43,8 +44,8 @@ export async function convert({source: src, scale = 1, sink, temp, pool, report 
   // The spatial player reads second or third degree harmonics only. Lower degrees are padded with zeros.
   let rest = Math.min(src.Rest, 45); if (spatial && rest < 24) rest = 24;
   const width = FIXED + rest, shift = fr(Math.log(scale));
-  const job = {src, P, n, rest, width, shift, scale, sink, temp, pool, report, stop, memory, collider, preview};
-  const result = {profile: spatial ? 'spatial-gs-1' : 'static-gs-1', splats: n, skipped: src.count - n, harmonics: rest};
+  const job = {src, P, n, rest, width, shift, scale, sink, temp, pool, report, stop, memory, collider, preview, compact};
+  const result = {profile: spatial ? 'spatial-gs-1' : 'static-gs-1', splats: n, skipped: src.count - n, harmonics: rest, compact};
   Object.assign(result, spatial ? await spatialArchive(job) : await staticArchive(job));
   return result;
 }
@@ -150,8 +151,10 @@ async function staticArchive(job) {
   const s = stride(rest), blocks = [];
   let shown = null;
   for (let t = 0; t < counts.length; t++) {
-    const k = counts[t], rows = tiers[t], rec = records(rows, k, rest, width);
-    const lead = new Uint8Array(32 * Math.ceil(k / 64)), box = new Float32Array(lead.buffer), r = new DataView(rec.buffer);
+    const k = counts[t], rows = tiers[t], groups = Math.ceil(k / 64);
+    // Compact pages store positions as numbers. The boxes must hold the positions the player reads back.
+    const tight = job.compact ? quantise(rows, k, rest, width, 32 * groups) : null, rec = tight && !(t === 0 && job.preview) ? null : records(rows, k, rest, width);
+    const lead = new Uint8Array(32 * groups), box = new Float32Array(lead.buffer), r = rec && new DataView(rec.buffer);
     for (let g = 0; g < k; g += 64) {
       const b = g / 64 * 8;
       for (let d = 0; d < 3; d++) { box[b + d] = 3.4028234663852886e38; box[b + 4 + d] = -3.4028234663852886e38; }
@@ -160,17 +163,17 @@ async function staticArchive(job) {
         // Padding covers every orientation, with a margin for half precision.
         const pad = fr(fr(4.02) * fr(Math.exp(Math.max(rows[w + 7], rows[w + 8], rows[w + 9]))));
         for (let d = 0; d < 3; d++) {
-          const x = r.getFloat32(i * s + 4 * d, true);
+          const x = tight ? tight.where[i * 3 + d] : r.getFloat32(i * s + 4 * d, true);
           box[b + d] = Math.min(box[b + d], fr(x - pad)); box[b + 4 + d] = Math.max(box[b + 4 + d], fr(x + pad));
         }
       }
     }
     if (t === 0 && job.preview) shown = {rec, count: k, stride: s, center, radius};
-    blocks.push(await deflate(rec, k, s, lead));
+    if (tight) { tight.data.set(lead); blocks.push(await squeeze(tight.data)); } else blocks.push(await deflate(rec, k, s, lead));
   }
   const [field, made] = await collision(job, all, n, width);
   stop();
-  await save(sink, start('static-gs-1', n, rest, center, radius) + field + `"counts":[${counts}],"sizes":[${blocks.map(b => b.length)}],"space":"PLY","codec":"zlib-planes"}`, blocks, null, report, stop);
+  await save(sink, start('static-gs-1', n, rest, center, radius) + field + `"counts":[${counts}],"sizes":[${blocks.map(b => b.length)}],"space":"PLY","codec":"${job.compact ? COMPACT : 'zlib-planes'}"}`, blocks, null, report, stop);
   return {levels: counts.length === 2 ? [BASE, counts[0]] : counts, cells: 0, collider: made, preview: shown};
 }
 
@@ -208,7 +211,7 @@ async function spatialArchive(job) {
     for (let i = first; i < end; i++) {
       const a = (cuts[i] - cuts[first]) * width, count = cuts[i + 1] - cuts[i];
       const cellRows = rows.slice(a, a + count * width);
-      results.push(pool.run({op: 'cell', rows: cellRows, count, rest, width, solid: solid ? COLUMNS : 0, keep: !!shown, parts: [part(0, i), part(1, i), part(2, i)]}, [cellRows.buffer])
+      results.push(pool.run({op: 'cell', rows: cellRows, count, rest, width, solid: solid ? COLUMNS : 0, keep: !!shown, compact: job.compact, parts: [part(0, i), part(1, i), part(2, i)]}, [cellRows.buffer])
         .then(r => { report('Packing cells', ++cellsDone / cells); return r; }));
     }
     for (let i = first; i < end; i++) {
@@ -222,13 +225,13 @@ async function spatialArchive(job) {
     first = end;
   }
   const [field, made] = await collision(job, solid, middle, COLUMNS);
-  const all = new Uint8Array(BASE * s);
+  const all = new Uint8Array(BASE * (job.compact ? width * 4 : s));
   let at = 0; for (const c of coarse) { all.set(c, at); at += c.length; }
   if (at !== all.length) throw new InputError('Coarse level count');
-  const head = await deflate(all, BASE, s);
+  const head = job.compact ? await squeeze(quantise(new Float32Array(all.buffer), BASE, rest, width).data) : await deflate(all, BASE, s);
   const counts = []; for (let l = 0; l < 4; l++) for (let i = 0; i < cells; i++) counts.push(part(l, i));
   const sizes = [head.length, ...kept[0].map(b => b.length), ...kept[1].map(b => b.length), ...fineSizes];
-  const json = start('spatial-gs-1', n, rest, center, radius) + field + `"sizes":[${sizes}],"counts":[${counts}],"cells":${cells},"boxes":[${boxes.join(',')}],"space":"PLY","codec":"zlib-planes"}`;
+  const json = start('spatial-gs-1', n, rest, center, radius) + field + `"sizes":[${sizes}],"counts":[${counts}],"cells":${cells},"boxes":[${boxes.join(',')}],"space":"PLY","codec":"${job.compact ? COMPACT : 'zlib-planes'}"}`;
   await save(sink, json, [head, ...kept[0], ...kept[1]], temp, report, stop);
   return {levels: totals, cells, collider: made, preview: shown && {rec: shown, count: SECOND, stride: s, center, radius}};
 }

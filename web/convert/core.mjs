@@ -109,6 +109,71 @@ export function records(rows, count, rest, width) {
   return out;
 }
 
+// ---- Compact pages ("zlib-quant-1") --------------------------------------------------------------
+//
+// A compact page holds, before compression:
+//   room               bytes the caller fills in (the group boxes of a static tier)
+//   24 bytes per run   for every 64 splats: lowest x y z, then the step of x y z, as float32
+//   24 bytes           lowest value and step of the log scales, the DC colours and the harmonics, as float32
+//   20 + rest planes   one byte plane per byte of a splat:
+//     0-5    position, three uint16 from 0 to 16383: value = lowest + number * step of its run
+//     6-9    rotation, one uint32: bits 0-1 name the largest of w x y z, which is left out and positive,
+//            then three 10 bit numbers for the others in order: value = (number / 1023 - 0.5) * sqrt(2)
+//     10-15  log scales, three uint16 from 0 to 1023
+//     16     opacity, 0 to 255
+//     17-19  DC colours, 0 to 255
+//     20-    harmonics, 0 to 255
+// All arithmetic is in doubles on float32 inputs, so every converter writes the same bytes.
+export const COMPACT = 'zlib-quant-1';
+export const packed = rest => 20 + rest;
+const finite = x => x - x === 0;
+const pick = (x, lo, step, top) => { const t = Math.floor((x - lo) / step + .5); return t >= top ? top : t > 0 ? t : 0; };
+
+// Returns the page bytes and the positions as the player will read them.
+export function quantise(rows, count, rest, width, room = 0) {
+  const runs = Math.ceil(count / 64), heads = room, page = room + 24 * runs, at = page + 24;
+  const data = new Uint8Array(at + count * packed(rest)), v = new DataView(data.buffer), where = new Float32Array(count * 3);
+  const put = (plane, i, value, bytes) => { for (let b = 0; b < bytes; b++) data[at + (plane + b) * count + i] = (value >>> (8 * b)) & 255; };
+  const range = (from, cols, top, slot) => {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < count; i++) for (let k = 0; k < cols; k++) { const x = rows[i * width + from + k]; if (finite(x)) { if (x < lo) lo = x; if (x > hi) hi = x; } }
+    if (!(hi >= lo)) lo = hi = 0;
+    let step = fr((hi - lo) / top); if (!(step > 0)) step = 1;
+    v.setFloat32(page + 8 * slot, lo, true); v.setFloat32(page + 8 * slot + 4, step, true);
+    return [lo, step];
+  };
+  const [sLo, sStep] = range(7, 3, 1023, 0), [cLo, cStep] = range(11, 3, 255, 1), [hLo, hStep] = rest ? range(14, rest, 255, 2) : range(14, 0, 255, 2);
+  const q = [0, 0, 0, 0];
+  for (let g = 0; g < runs; g++) {
+    const from = g * 64, to = Math.min(count, from + 64);
+    for (let d = 0; d < 3; d++) {
+      let lo = Infinity, hi = -Infinity;
+      for (let i = from; i < to; i++) { const x = rows[i * width + d]; if (x < lo) lo = x; if (x > hi) hi = x; }
+      let step = fr((hi - lo) / 16383); if (!(step > 0)) step = 1;
+      v.setFloat32(heads + 24 * g + 4 * d, lo, true); v.setFloat32(heads + 24 * g + 12 + 4 * d, step, true);
+      for (let i = from; i < to; i++) { const t = pick(rows[i * width + d], lo, step, 16383); put(2 * d, i, t, 2); where[i * 3 + d] = fr(lo + fr(t * step)); }
+    }
+  }
+  for (let i = 0; i < count; i++) {
+    const r = i * width;
+    for (let k = 0; k < 4; k++) q[k] = roundEven(fr(rows[r + 3 + k] * 32767));
+    let big = 0; for (let k = 1; k < 4; k++) if (Math.abs(q[k]) > Math.abs(q[big])) big = k;
+    const length = Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]), scale = length > 0 ? (q[big] < 0 ? -1 : 1) / length : 0;
+    let word = big, shift = 2;
+    for (let k = 0; k < 4; k++) if (k !== big) { word += pick(q[k] * scale * Math.SQRT1_2 + .5, 0, 1 / 1023, 1023) * 2 ** shift; shift += 10; }
+    put(6, i, word, 4);
+    for (let k = 0; k < 3; k++) put(10 + 2 * k, i, pick(rows[r + 7 + k], sLo, sStep, 1023), 2);
+    put(16, i, pick(rows[r + 10], 0, 1 / 255, 255), 1);
+    for (let k = 0; k < 3; k++) put(17 + k, i, pick(rows[r + 11 + k], cLo, cStep, 255), 1);
+    for (let k = 0; k < rest; k++) put(20 + k, i, pick(rows[r + 14 + k], hLo, hStep, 255), 1);
+  }
+  return {data, where};
+}
+
+export async function squeeze(bytes) {
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+}
+
 // Byte planes of all records in a zlib stream. "lead" holds bytes to place before the planes.
 export async function deflate(rec, n, s, lead = null) {
   const head = lead ? lead.length : 0, planes = new Uint8Array(head + n * s);
@@ -305,21 +370,22 @@ export function box(rows, count, width) {
   return t.join(',');
 }
 
-// Levels 2, 1 and 0 of a cell are each reduced from the next finer one. Level 0 stays raw for the shared base page.
+// Levels 2, 1 and 0 of a cell are each reduced from the next finer one. Level 0 stays raw for the shared base page:
+// as records, or as rows when the pages are compact.
 // With "solid" the result also holds level 2 as plain rows of that many columns, for the collider.
 // With "keep" it also holds the records of level 1 before compression, for the preview.
-export async function encodeCell({rows, count, parts, rest, width, solid = 0, keep = false}) {
-  const s = stride(rest);
+export async function encodeCell({rows, count, parts, rest, width, solid = 0, keep = false, compact = false}) {
+  const s = stride(rest), page = async (r, k) => compact ? squeeze(quantise(r, k, rest, width).data) : deflate(records(r, k, rest, width), k, s);
   const result = {box: box(rows, count, width), pages: [null, null]};
   let less = rows, from = count;
   for (let l = 2; l >= 0; l--) {
     const k = parts[l]; less = k === from ? less : reduce(less, from, k, width); from = k;
     if (l === 2 && solid) { result.solid = new Float32Array(k * solid); for (let i = 0; i < k; i++) result.solid.set(less.subarray(i * width, i * width + solid), i * solid); }
-    const rec = records(less, k, rest, width);
-    if (l === 1 && keep) result.shown = rec;
-    if (l === 0) result.coarse = rec; else result.pages[l - 1] = await deflate(rec, k, s);
+    if (l === 1 && keep) result.shown = records(less, k, rest, width);
+    if (l === 0) result.coarse = compact ? new Uint8Array(less.slice(0, k * width).buffer) : records(less, k, rest, width);
+    else result.pages[l - 1] = await page(less, k);
   }
-  result.fine = await deflate(records(rows, count, rest, width), count, s);
+  result.fine = await page(rows, count);
   return result;
 }
 

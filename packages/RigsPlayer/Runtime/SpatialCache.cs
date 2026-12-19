@@ -188,7 +188,7 @@ namespace RigsV6
             if(source==null)throw new NotSupportedException("Open spatial files through the range server");
             if(h.levels==0)h.levels=4;
             if(h.tiers==null||h.tiers.Length==0){h.tiers=new int[Mathf.Clamp(h.levels,0,15)];for(int l=0;l<h.tiers.Length;l++)h.tiers[l]=l;}
-            Check(h.levels>=4&&h.levels<=15&&h.tiers.Length==h.levels&&h.tiers[0]==0&&(h.tiers[h.levels-1]==3||h.tiers[h.levels-1]==4)&&h.cells>=64&&h.cells<=16384&&(h.rest==45||h.rest==24)&&h.sourceCount>=750000&&h.sourceCount<=h.cells*8192&&h.space=="PLY"&&h.codec=="zlib-planes"
+            Check(h.levels>=4&&h.levels<=15&&h.tiers.Length==h.levels&&h.tiers[0]==0&&(h.tiers[h.levels-1]==3||h.tiers[h.levels-1]==4)&&h.cells>=64&&h.cells<=16384&&(h.rest==45||h.rest==24)&&h.sourceCount>=750000&&h.sourceCount<=h.cells*8192&&h.space=="PLY"&&RigsQuant.Known(h.codec)
                 &&h.frames==1&&h.fps==1&&h.radius>0&&float.IsFinite(h.radius)
                 &&h.center?.Length==3&&Array.TrueForAll(h.center,float.IsFinite)
                 &&h.sizes?.Length==1+(h.levels-1)*h.cells&&h.counts?.Length==h.levels*h.cells&&h.boxes?.Length==10*h.cells
@@ -283,7 +283,8 @@ namespace RigsV6
         static void Fit(ref byte[] buffer,int size){if(buffer.Length<size)buffer=new byte[Math.Max(size,2*buffer.Length)];}
         // The result may be longer than the records. Give it back to the shared pool after use.
         uint[] Decode(RangeSource source,int block,int n){
-            int size=h.sizes[block],length=n*Stride*4;
+            bool compact=h.codec==RigsQuant.Codec;
+            int size=h.sizes[block],length=compact?RigsQuant.Length(n,h.rest):n*Stride*4;
             Fit(ref packed,size);Fit(ref planes,length);
             source.Read(start[block],size,packed,true);
             Check(packed[0]==0x78);
@@ -297,6 +298,10 @@ namespace RigsV6
             uint sum=(uint)(packed[size-4]<<24|packed[size-3]<<16|packed[size-2]<<8|packed[size-1]);
             Check(Adler(new ReadOnlySpan<byte>(planes,0,length))==sum);
             var rows=ArrayPool<uint>.Shared.Rent(n*Stride);
+            if(compact){
+                try{RigsQuant.Unpack(planes,0,n,h.rest,rows);}catch{ArrayPool<uint>.Shared.Return(rows);throw;}
+                return rows;
+            }
             for(int k=0;k<Stride;k++){
                 // Four byte planes make one word of every record.
                 var a=new ReadOnlySpan<byte>(planes,4*k*n,n);var b=new ReadOnlySpan<byte>(planes,(4*k+1)*n,n);

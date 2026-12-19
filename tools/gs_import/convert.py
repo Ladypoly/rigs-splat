@@ -93,7 +93,32 @@ def read(path):
 def columns(rows,keys):
     return np.column_stack([rows[k] for k in keys]).astype(np.float32,copy=False)
 
-def pack(rows):
+def quantise(pos,q,scale,alpha,rgb,sh):
+    """A compact page, codec zlib-quant-1: the positions as the player reads them, and the bytes after the group boxes.
+    The layout is described in web/convert/core.mjs. All arithmetic is in doubles on float32 inputs."""
+    n=len(pos);starts=np.arange(0,n,64);run=np.arange(n)//64
+    def stride(lo,hi,top):
+        step=np.atleast_1d(((np.asarray(hi,'f8')-lo)/top).astype('f4'));step[~(step>0)]=1
+        return step
+    def pick(x,lo,step,top):return np.clip(np.floor((np.asarray(x,'f8')-lo)/step+.5),0,top)
+    lo=np.minimum.reduceat(pos,starts,axis=0);step=stride(lo,np.maximum.reduceat(pos,starts,axis=0),16383).reshape(-1,3)
+    p=pick(pos,lo[run],step[run].astype('f8'),16383)
+    where=(lo[run].astype('f8')+(p*step[run].astype('f8')).astype('f4')).astype('f4')
+    a=np.rint(q*np.float32(32767)).astype('f8');big=np.abs(a).argmax(axis=1);length=np.sqrt((a*a).sum(axis=1))
+    sign=np.where(a[np.arange(n),big]<0,-1.,1.)/length
+    t=pick(a*sign[:,None]*0.7071067811865476+.5,0,1/1023,1023).astype('<u4')[np.arange(4)!=big[:,None]].reshape(n,3)
+    word=big.astype('<u4')|t[:,0]<<2|t[:,1]<<12|t[:,2]<<22
+    def ranged(v,top):
+        if v.size==0:return np.float32(0),np.float32(1),v
+        low=np.float32(v.min());step=stride(low,np.float32(v.max()),top)[0]
+        return low,step,pick(v,low,np.float64(step),top)
+    sLo,sStep,s=ranged(scale,1023);cLo,cStep,c=ranged(rgb,255);hLo,hStep,h=ranged(sh,255)
+    cols=np.hstack([p.astype('<u2').view('u1').reshape(n,6),word.view('u1').reshape(n,4),s.astype('<u2').view('u1').reshape(n,6),
+                    pick(alpha,0,1/255,255).astype('u1').reshape(n,1),c.astype('u1'),h.astype('u1').reshape(n,-1)])
+    head=np.hstack([lo,step]).astype('<f4').tobytes()+np.array([sLo,sStep,cLo,cStep,hLo,hStep],'<f4').tobytes()
+    return where,head+np.ascontiguousarray(cols.T).tobytes()
+
+def pack(rows,compact=True):
     n=len(rows)
     names=rows.dtype.names
     check(set(REQUIRED)<=set(names),'Missing Gaussian attributes after decoding')
@@ -117,9 +142,16 @@ def pack(rows):
     if 'opacity_linear' in names: alpha=rows['opacity_linear']
     else: alpha=1/(1+np.exp(-np.clip(rows['opacity'],-80,80)))
     check(np.isfinite(alpha).all(),'Invalid opacity')
-    put(0,pos,'<f4');put(12,np.rint(q*32767),'<i2')
-    put(20,scale,'<f2');put(26,np.clip(alpha,0,1),'<f2');put(28,rgb,'<f2')
-    if rest:put(36,columns(rows,['f_rest_'+str(i) for i in range(rest)]),'<f2')
+    sh=columns(rows,['f_rest_'+str(i) for i in range(rest)]) if rest else np.zeros((n,0),'f4')
+    if compact:
+        check(np.isfinite(sh).all(),'Attribute cannot be represented')
+        # The boxes must hold the positions the player reads back.
+        pos,planes=quantise(pos,q,scale,np.clip(alpha,0,1).astype('f4'),rgb,sh)
+    else:
+        put(0,pos,'<f4');put(12,np.rint(q*32767),'<i2')
+        put(20,scale,'<f2');put(26,np.clip(alpha,0,1),'<f2');put(28,rgb,'<f2')
+        if rest:put(36,sh,'<f2')
+        planes=buf.T.tobytes()
     # Reconstruct the stored scales before expanding bounds. The padding covers every orientation.
     pad=4*np.exp(scale.astype('f2').astype('f4').max(axis=1,keepdims=True))
     starts=np.arange(0,n,64)
@@ -127,12 +159,12 @@ def pack(rows):
     box[:,:3]=np.minimum.reduceat(pos-pad,starts,axis=0)
     box[:,4:7]=np.maximum.reduceat(pos+pad,starts,axis=0)
     check(np.isfinite(box).all(),'Invalid bounds')
-    payload=box.tobytes()+buf.T.tobytes()
+    payload=box.tobytes()+planes
     data=zlib.compress(payload,5)
     check(zlib.decompress(data)==payload,'Compression check')
     return data,rest,pos
 
-def bake(src,dest):
+def bake(src,dest,compact=True):
     src=Path(src);dest=Path(dest)
     before=inspect_input(src)
     check(dest.suffix.lower()=='.rigs' and not dest.exists(),'Choose a new .rigs output')
@@ -169,7 +201,7 @@ def bake(src,dest):
             rows=read(ordered);count=len(rows)
             try:
                 check(count==min(n,cap),'Unexpected tier count')
-                data,rest,pos=pack(rows)
+                data,rest,pos=pack(rows,compact)
             finally:rows._mmap.close()
             check(rest==originalSH,'Reader changed SH degree')
             if not chunks:
@@ -177,7 +209,7 @@ def bake(src,dest):
                 radius=max(float(np.percentile(np.linalg.norm(pos-center,axis=1),99)),1e-5)
             chunks.append(data);counts.append(count)
         h=dict(profile='static-gs-1',sourceCount=n,counts=counts,rest=rest,center=center.tolist(),radius=radius,
-               sizes=list(map(len,chunks)),frames=1,fps=1,space='PLY',codec='zlib-planes')
+               sizes=list(map(len,chunks)),frames=1,fps=1,space='PLY',codec='zlib-quant-1' if compact else 'zlib-planes')
         raw=json.dumps(h,separators=(',',':'),allow_nan=False).encode()
         with (tmp/'clip').open('wb') as f:
             f.write(struct.pack('<4sII',b'RGS6',len(raw),zlib.crc32(raw)));f.write(raw)
@@ -188,5 +220,6 @@ def bake(src,dest):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source',type=Path);parser.add_argument('output',type=Path)
+    parser.add_argument('--legacy',action='store_true',help='larger pages that players before 0.1.15 read')
     args=parser.parse_args()
-    print(json.dumps(bake(args.source,args.output),indent=2))
+    print(json.dumps(bake(args.source,args.output,not args.legacy),indent=2))

@@ -169,7 +169,7 @@ namespace RigsV6
         static RigsClip ReadStatic(Header h,byte[] local,RangeSource source,int start,int length,bool quality){
             Check(h.counts!=null&&h.counts.Length>=1&&h.counts.Length<=2&&h.sizes!=null&&h.counts.Length==h.sizes.Length);
             Check(h.sourceCount>0&&h.counts[0]==Math.Min(200000,h.sourceCount)&&h.counts.Length==(h.sourceCount>50000?2:1));
-            Check(h.frames==1&&h.fps==1&&h.space=="PLY"&&h.codec=="zlib-planes"&&
+            Check(h.frames==1&&h.fps==1&&h.space=="PLY"&&RigsQuant.Known(h.codec)&&
                 (h.rest==0||h.rest==9||h.rest==24||h.rest==45)&&h.radius>0&&float.IsFinite(h.radius));
             Check(h.center!=null&&h.center.Length==3&&Array.TrueForAll(h.center,float.IsFinite));
             int tier=quality?0:h.counts.Length-1,total=start;
@@ -182,7 +182,7 @@ namespace RigsV6
             int size=h.sizes[tier],offset=start+(tier==0?0:h.sizes[0]);
             var data=local??source.Read(offset,size);
             if(local==null)offset=0;
-            var raw=Inflate(data,offset,size,groups*32+n*stride);
+            var raw=Inflate(data,offset,size,groups*32+(h.codec==RigsQuant.Codec?RigsQuant.Length(n,h.rest):n*stride));
             return UnpackStatic(h,quality,groups,n,stride,raw);
         }
         internal static byte[] Inflate(byte[] data,int offset,int size,int length){
@@ -209,7 +209,8 @@ namespace RigsV6
                 bounds[i][k]=value;
             }
             var records=new uint[n*(stride/4)];
-            for(int j=0,at=groups*32;j<stride;j++)for(int i=0;i<n;i++)
+            if(h.codec==RigsQuant.Codec)RigsQuant.Unpack(raw,groups*32,n,h.rest,records);
+            else for(int j=0,at=groups*32;j<stride;j++)for(int i=0;i<n;i++)
                 records[i*(stride/4)+(j>>2)]|=(uint)raw[at++]<<((j&3)*8);
             SplatLevels levels=null;
             if(RigsScene.Shared){

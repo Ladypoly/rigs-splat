@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.15
+
+- New: reads compact pages (`zlib-quant-1`) in still and spatial scans. The converters write them by default. Files are about a third to a half smaller: a 2,000,000-splat scan without harmonics went from 78.8 MB to 51.0 MB, a 4,740,289-splat scan from 166.7 MB to 106.8 MB. Older archives play as before.
+- Not measured yet: loading time of compact pages on Quest 2.
+
 ## 0.1.14
 
 - New: the Scene view and the Game view show the clip as soon as you choose a file, without play mode. Turn off **Show In Edit Mode** on a player to stop this. Movies show their first frame, and colliders are still made in play mode only.

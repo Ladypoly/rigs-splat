@@ -1,4 +1,4 @@
-// Command line front end for tests: node web/convert/node.mjs input.ply output.rigs [scale] [--workers N] [--collider TRIANGLES] [--area SIZE]
+// Command line front end for tests: node web/convert/node.mjs input.ply output.rigs [scale] [--workers N] [--collider TRIANGLES] [--area SIZE] [--legacy]
 import {open, rm} from 'node:fs/promises';
 import {Worker} from 'node:worker_threads';
 import {basename} from 'node:path';
@@ -26,6 +26,7 @@ parentPort.on('message',async m=>{try{const r=await runTask(m);const t=[];if(r.r
 async function main() {
   const args = process.argv.slice(2), take = (name, or) => { const i = args.indexOf(name); return i >= 0 ? Number(args.splice(i, 2)[1]) : or; };
   const workers = take('--workers', 4), triangles = take('--collider', 0), area = take('--area', 0);
+  const legacy = args.includes('--legacy'); if (legacy) args.splice(args.indexOf('--legacy'), 1);
   const [input, output, scale = '1'] = args;
   const fh = await open(input, 'r'), size = (await fh.stat()).size;
   const reader = async (offset, length) => { const b = Buffer.allocUnsafe(length); await fh.read(b, 0, length, offset); return new Uint8Array(b.buffer, b.byteOffset, length); };
@@ -39,7 +40,7 @@ async function main() {
   const pool = nodePool(workers);
   const t0 = performance.now(); let last = '';
   try {
-    const r = await convert({source: src, scale: Number(scale), sink, temp, pool, collider: triangles > 0 ? {triangles, area} : null, report: (s, f) => { const l = `${s} ${Math.round(f * 100)}%`; if (s !== last.split(' ')[0] + '' || f === 1) { if (l.split(' ')[0] !== last.split(' ')[0]) console.error(l); last = l; } }});
+    const r = await convert({source: src, scale: Number(scale), sink, temp, pool, collider: triangles > 0 ? {triangles, area} : null, compact: !legacy, report: (s, f) => { const l = `${s} ${Math.round(f * 100)}%`; if (s !== last.split(' ')[0] + '' || f === 1) { if (l.split(' ')[0] !== last.split(' ')[0]) console.error(l); last = l; } }});
     console.log(JSON.stringify({...r, seconds: +((performance.now() - t0) / 1000).toFixed(1)}));
   } finally { pool.close(); await fh.close(); await tmp.close(); await rm(tempPath, {force: true}); }
 }

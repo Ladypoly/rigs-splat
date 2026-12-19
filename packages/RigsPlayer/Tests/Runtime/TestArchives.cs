@@ -43,12 +43,55 @@ namespace RigsV6.Tests
             for(int k=0;k<stride;k++)for(int i=0;i<n;i++)raw[at++]=rows[i*stride+k];
             return Zlib(raw);
         }
+        // The same splats as a compact page. Written apart from the converters, as a second opinion on the layout.
+        static byte[] Compact(byte[] rows,int rest,byte[] lead=null){
+            int stride=36+4*((rest+1)/2),n=rows.Length/stride,runs=(n+63)/64,room=lead?.Length??0,page=room+24*runs,at=page+24;
+            var raw=new byte[at+n*(20+rest)];
+            if(room>0)Buffer.BlockCopy(lead,0,raw,0,room);
+            void Put(int offset,float v)=>Buffer.BlockCopy(BitConverter.GetBytes(v),0,raw,offset,4);
+            float Half(int i,int k)=>Mathf.HalfToFloat(BitConverter.ToUInt16(rows,i*stride+20+2*k));
+            int Step(double v,double lo,double step,int top)=>(int)Math.Max(0,Math.Min(top,Math.Floor((v-lo)/step+.5)));
+            // halves 0-2 are scales, 3 opacity, 4-6 colour, 7 unused, then the harmonics
+            (float,float) Range(int first,int count,int top,int slot){
+                float lo=float.MaxValue,hi=float.MinValue;
+                for(int i=0;i<n;i++)for(int k=0;k<count;k++){float v=Half(i,first+k);lo=Math.Min(lo,v);hi=Math.Max(hi,v);}
+                if(count==0)lo=hi=0;
+                float step=(hi-lo)/top;if(!(step>0))step=1;
+                Put(page+8*slot,lo);Put(page+8*slot+4,step);
+                return (lo,step);
+            }
+            var scale=Range(0,3,1023,0);var colour=Range(4,3,255,1);var wave=Range(8,rest,255,2);
+            for(int i=0;i<n;i++){
+                int g=i/64,o=i*stride;
+                for(int d=0;d<3;d++){
+                    if(i%64==0){
+                        float lo=float.MaxValue,hi=float.MinValue;
+                        for(int j=i;j<Math.Min(n,i+64);j++){float v=BitConverter.ToSingle(rows,j*stride+4*d);lo=Math.Min(lo,v);hi=Math.Max(hi,v);}
+                        float step=(hi-lo)/16383;if(!(step>0))step=1;
+                        Put(room+24*g+4*d,lo);Put(room+24*g+12+4*d,step);
+                    }
+                    int t=Step(BitConverter.ToSingle(rows,o+4*d),BitConverter.ToSingle(raw,room+24*g+4*d),BitConverter.ToSingle(raw,room+24*g+12+4*d),16383);
+                    raw[at+2*d*n+i]=(byte)t;raw[at+(2*d+1)*n+i]=(byte)(t>>8);
+                }
+                var q=new double[4];int big=0;double length=0;
+                for(int k=0;k<4;k++){q[k]=BitConverter.ToInt16(rows,o+12+2*k);length+=q[k]*q[k];if(Math.Abs(q[k])>Math.Abs(q[big]))big=k;}
+                length=Math.Sqrt(length)*(q[big]<0?-1:1);
+                uint word=(uint)big;
+                for(int k=0,shift=2;k<4;k++)if(k!=big){word|=(uint)Step(q[k]/length/Math.Sqrt(2)+.5,0,1.0/1023,1023)<<shift;shift+=10;}
+                for(int b=0;b<4;b++)raw[at+(6+b)*n+i]=(byte)(word>>(8*b));
+                for(int k=0;k<3;k++){int t=Step(Half(i,k),scale.Item1,scale.Item2,1023);raw[at+(10+2*k)*n+i]=(byte)t;raw[at+(11+2*k)*n+i]=(byte)(t>>8);}
+                raw[at+16*n+i]=(byte)Step(Half(i,3),0,1.0/255,255);
+                for(int k=0;k<3;k++)raw[at+(17+k)*n+i]=(byte)Step(Half(i,4+k),colour.Item1,colour.Item2,255);
+                for(int k=0;k<rest;k++)raw[at+(20+k)*n+i]=(byte)Step(Half(i,8+k),wave.Item1,wave.Item2,255);
+            }
+            return Zlib(raw);
+        }
         static byte[] Bytes(Array values,int size){var b=new byte[size];Buffer.BlockCopy(values,0,b,0,size);return b;}
         static uint Float(float v)=>(uint)BitConverter.SingleToInt32Bits(v);
         static uint Pair(float lo,float hi)=>(uint)(Mathf.FloatToHalf(lo)|Mathf.FloatToHalf(hi)<<16);
 
-        // Round splats with one colour.
-        static byte[] Scan(Vector3[] points,float size,int rest){
+        // Round splats with one colour. "varied" gives every splat its own turn, size, opacity, colour and harmonics.
+        static byte[] Scan(Vector3[] points,float size,int rest,bool varied=false){
             int words=9+(rest+1)/2;
             var rows=new uint[points.Length*words];
             float log=Mathf.Log(size);
@@ -58,6 +101,14 @@ namespace RigsV6.Tests
                 rows[d+3]=32767; // rotation w
                 rows[d+5]=Pair(log,log);rows[d+6]=Pair(log,.9f);
                 rows[d+7]=Pair(1,.5f);
+                if(!varied)continue;
+                float F(int k)=>Mathf.Repeat((i+1)*(k+1)*.61803399f,1);
+                var q=new Quaternion(F(1)-.5f,F(2)-.5f,F(3)-.5f,F(4)-.5f).normalized;
+                uint Short(float v)=>(ushort)(short)Mathf.RoundToInt(v*32767);
+                rows[d+3]=Short(q.w)|Short(q.x)<<16;rows[d+4]=Short(q.y)|Short(q.z)<<16;
+                rows[d+5]=Pair(log+F(5),log-F(6));rows[d+6]=Pair(log+2*F(7),F(8));
+                rows[d+7]=Pair(2*F(9)-1,2*F(10)-1);rows[d+8]=Pair(2*F(11)-1,0);
+                for(int k=0;k<rest;k++)rows[d+9+k/2]|=(uint)Mathf.FloatToHalf(.6f*F(12+k)-.3f)<<(16*(k&1));
             }
             return Bytes(rows,rows.Length*4);
         }
@@ -69,7 +120,7 @@ namespace RigsV6.Tests
             }
             return points;
         }
-        internal static byte[] Static(int source=120000,int rest=0,RigsClip.Collision collider=null){
+        internal static byte[] Static(int source=120000,int rest=0,RigsClip.Collision collider=null,bool compact=false,bool varied=false){
             var blocks=new List<byte[]>();var counts=new List<int>{Math.Min(200000,source)};
             if(source>50000)counts.Add(50000);
             foreach(int n in counts){
@@ -80,9 +131,10 @@ namespace RigsV6.Tests
                     for(int i=g*64;i<Math.Min(n,g*64+64);i++)box.Encapsulate(points[i]);
                     for(int k=0;k<3;k++){bounds[g*8+k]=box.min[k]-.05f;bounds[g*8+4+k]=box.max[k]+.05f;}
                 }
-                blocks.Add(Planes(Scan(points,.02f,rest),36+4*((rest+1)/2),Bytes(bounds,bounds.Length*4)));
+                var rows=Scan(points,.02f,rest,varied);var lead=Bytes(bounds,bounds.Length*4);
+                blocks.Add(compact?Compact(rows,rest,lead):Planes(rows,36+4*((rest+1)/2),lead));
             }
-            return Join(new RigsClip.Header{profile="static-gs-1",codec="zlib-planes",space="PLY",frames=1,fps=1,rest=rest,
+            return Join(new RigsClip.Header{profile="static-gs-1",codec=compact?RigsQuant.Codec:"zlib-planes",space="PLY",frames=1,fps=1,rest=rest,
                 sourceCount=source,radius=2,center=new float[3],collider=collider,counts=counts.ToArray(),sizes=blocks.ConvertAll(b=>b.Length).ToArray()},blocks);
         }
         // A ground square one unit below the origin. Archives have y pointing down, and the face looks up.
@@ -93,7 +145,7 @@ namespace RigsV6.Tests
                 vertices=Convert.ToBase64String(Bytes(v,24)),triangles=Convert.ToBase64String(Bytes(t,12))};
         }
         // 4 x 4 x 8 cells with a patch of surface in each.
-        static byte[] Spatial(){
+        internal static byte[] Spatial(bool compact=false){
             const int cells=128,levels=4;
             int[] totals={50000,150000,375000,750000};
             var counts=new int[cells*levels];var boxes=new float[cells*10];
@@ -113,8 +165,11 @@ namespace RigsV6.Tests
             var coarse=new List<Vector3>();
             for(int i=0;i<cells;i++)coarse.AddRange(Patch(i));
             var blocks=new byte[1+cells*(levels-1)][];
-            Parallel.For(0,blocks.Length,j=>blocks[j]=Planes(Scan(j==0?coarse.ToArray():Patch(cells+j-1),j==0?.04f:.01f,24),84));
-            return Join(new RigsClip.Header{profile="spatial-gs-1",codec="zlib-planes",space="PLY",frames=1,fps=1,rest=24,sourceCount=totals[3],
+            Parallel.For(0,blocks.Length,j=>{
+                var rows=Scan(j==0?coarse.ToArray():Patch(cells+j-1),j==0?.04f:.01f,24,compact);
+                blocks[j]=compact?Compact(rows,24):Planes(rows,84);
+            });
+            return Join(new RigsClip.Header{profile="spatial-gs-1",codec=compact?RigsQuant.Codec:"zlib-planes",space="PLY",frames=1,fps=1,rest=24,sourceCount=totals[3],
                 cells=cells,levels=levels,tiers=new[]{0,1,2,3},radius=4,center=new float[3],counts=counts,boxes=boxes,
                 sizes=Array.ConvertAll(blocks,b=>b.Length)},blocks);
         }

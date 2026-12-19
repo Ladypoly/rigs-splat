@@ -82,11 +82,12 @@ go.addEventListener('click', async () => {
       <dt>Splats</dt><dd>${count(r.splats)}${r.skipped ? ` (${count(r.skipped)} unusable left out)` : ''}</dd>
       <dt>Levels</dt><dd>${r.levels.map(count).join(' · ')}</dd>
       <dt>Harmonics</dt><dd>${r.harmonics} coefficients</dd>
+      <dt>Pages</dt><dd>${r.compact ? 'Smaller, for RIGS Player 0.1.15 or later' : 'For every RIGS Player'}</dd>
       ${r.collider ? `<dt>Collider</dt><dd>${r.collider.triangles ? `${count(r.collider.triangles)} triangles, ${r.collider.size.map(v => +v.toPrecision(3)).join(' × ')} units` : 'No surface found, left out'}</dd>` : ''}
       <dt>Time</dt><dd>${r.seconds.toFixed(1)} s</dd></dl>`);
     if (r.preview) look(r);
   };
   worker.onerror = e => { show('The converter stopped: ' + text(e.message || 'unknown error'), true); worker?.terminate(); worker = null; go.disabled = !file; stop.disabled = true; };
-  worker.postMessage({type: 'start', file, handle, scale, collider});
+  worker.postMessage({type: 'start', file, handle, scale, collider, compact: $('compact').checked});
 });
 stop.addEventListener('click', () => { worker?.postMessage({type: 'cancel'}); stop.disabled = true; stage.textContent = 'Cancelling'; });

@@ -30,7 +30,7 @@ python tools/gs_import/convert.py "D:\Scans\scene.sog" "scene.rigs"
 .\PerchStream.exe -rigsFile "D:\Scans\scene.rigs" -rigsInside
 ```
 
-Change the paths to the actual input and output. Use a fresh .rigs destination. The source is read-only. The converter needs temporary disk space for a decoded PLY and intermediate tiers. For large files allow several GB. The viewer is in the Windows kit. Omit -rigsInside to orbit a standalone object. Add -rigsFlip for the opposite interior orientation. The bundled Haus shortcut also sets -rigsHaus for the saved camera positions. With the local server, use `python serve_rigs.py scene.rigs --port 8798` and `PerchStream.exe -rigsUrl http://127.0.0.1:8798/scene.rigs -rigsInside`. Add -rigsMobile for the smaller tier.
+Change the paths to the actual input and output. Use a fresh .rigs destination. The source is read-only. The archive has compact pages, which need RIGS Player 0.1.15 or later. Add `--legacy` for older players. The converter needs temporary disk space for a decoded PLY and intermediate tiers. For large files allow several GB. The viewer is in the Windows kit. Omit -rigsInside to orbit a standalone object. Add -rigsFlip for the opposite interior orientation. The bundled Haus shortcut also sets -rigsHaus for the saved camera positions. With the local server, use `python serve_rigs.py scene.rigs --port 8798` and `PerchStream.exe -rigsUrl http://127.0.0.1:8798/scene.rigs -rigsInside`. Add -rigsMobile for the smaller tier.
 
 | Input | This suite |
 |---|---|

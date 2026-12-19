@@ -21,6 +21,8 @@ Then open http://localhost:8000 in Chrome or Edge, drop a file and press **Conve
 
 Scans from 750,000 splats become `spatial-gs-1` archives with every splat in the finest level. Smaller scans become `static-gs-1` with the 200,000 and 50,000 splat tiers. Sharpening is not available in the browser.
 
+**Smaller file** is ticked at first. It stores every splat with fewer bits: the archive is about a third to a half smaller and looks the same. It needs RIGS Player 0.1.15 or later. Untick it for older players.
+
 ## Preview
 
 After a conversion the page shows the result in a large 3D view below the converter. The camera flies:
@@ -44,7 +46,7 @@ It adds about 60 KB, and took 4 to 7 seconds in most tests. [How well it fits, a
 
 - `source.mjs` reads PLY and SPLAT rows in 64k-row chunks (port of `SplatSource.cs`).
 - `pack.mjs` reads every position once, splits the scan into 256–16,384 cells at the median, then reads the file again for each batch of cells that fits in 512 MB. A 24M-splat scan reads the file about eight times. This keeps memory to about 16 bytes per splat plus the batch.
-- `core.mjs` has the merging, ordering and record encoding (ports of `SplatMerge.cs` and `RigsPacker.cs`). `cell-worker.mjs` runs it on all processor cores but one, up to eight.
+- `core.mjs` has the merging, ordering, record encoding and the compact pages (ports of `SplatMerge.cs` and `RigsPacker.cs`). `cell-worker.mjs` runs it on all processor cores but one, up to eight.
 - `collider.mjs` makes the collision mesh on the processor, from the third detail level (about 2 million splats for a 24M scan). `vendor/meshopt_simplifier.mjs` reduces it.
 - `preview.mjs` draws the preview: one instanced quad per splat, sorted by depth on the processor each time the view changes.
 - Finest pages wait in the browser's private storage (OPFS) until the page directory is known, then are copied into the archive.
@@ -54,8 +56,12 @@ It adds about 60 KB, and took 4 to 7 seconds in most tests. [How well it fits, a
 `node.mjs` runs the same code from the command line (Node 22):
 
 ```powershell
-node web/convert/node.mjs scene.ply scene.rigs [scale] [--collider 5000] [--area 20]
+node web/convert/node.mjs scene.ply scene.rigs [scale] [--collider 5000] [--area 20] [--legacy]
 ```
+
+`--legacy` writes the larger pages for players before 0.1.15.
+
+Compact pages, 19 December 2026: a 2,000,000-splat scan without harmonics went from 78.8 MB to 51.0 MB here and to 51.0 MB in the Unity converter. Where both converters reduced a cell to the same splats, their compact pages were the same bytes (1,763 of 3,073 pages; the others already differed with plain pages). Read back, the largest differences from the plain pages were 0.25° of rotation, 0.9 % of splat size and 0.5 of 255 colour steps. The layout is described at `quantise` in `core.mjs`.
 
 On 18 December 2026 the decompressed pages matched the Unity C# converter (built with .NET 8 outside Unity) byte for byte on a 53,062-splat studio scan. On a 120,000-splat static and a 1.5M-splat spatial test scan, 2 and 8 bytes out of 6.4 MB and 160 MB differed by one in the last bit of a float, from `Math.exp` rounding differently in .NET and JavaScript. Headers and page boxes were identical. The page in headless Chrome 160 wrote exactly the same file as `node.mjs` for PLY, SPZ, SOG and the 1.5M spatial scan. Speed on 4 cores: 1.5M splats in 7–9 s, similar to the C# version. A 23.9M-splat church scan (3.64 GB PLY) converted in 82 and 85 s in two runs of headless Edge on the development PC. That output was not compared with the Unity one.
 

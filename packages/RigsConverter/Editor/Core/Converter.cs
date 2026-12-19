@@ -21,6 +21,8 @@ namespace RigsV6.Convert
         public string scripts="",mintfmt="";
         public float scale=1;
         public bool sharpen;
+        // Smaller pages that need RIGS Player 0.1.15 or later. Off writes files that every player reads. Sharpened scans are always written the older way.
+        public bool compact=true;
         // Off leaves room for other programs: half the processor threads, low priority, and pauses and spare memory on the graphics card.
         public bool fullSpeed;
         public string sharpenPython="",mintPython="";
@@ -160,7 +162,7 @@ namespace RigsV6.Convert
                 }
                 Space(made,src);
                 Say($"{Count(src.Count)} splats, harmonics degree {(src.Rest==0?0:src.Rest==9?1:src.Rest==24?2:3)}");
-                Result=RigsPacker.Pack(src,made,options.scale,stop.Token,Report,Threads,!options.fullSpeed);
+                Result=RigsPacker.Pack(src,made,options.scale,stop.Token,Report,Threads,!options.fullSpeed,options.compact&&!options.sharpen);
                 if(Result.skipped>0)Say($"{Count(Result.skipped)} broken splats left out");
                 Say($"{Result.profile}, levels {string.Join(" / ",Array.ConvertAll(Result.levels,Count))}");
             }finally{src?.Dispose();}
