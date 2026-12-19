@@ -178,7 +178,7 @@ namespace RigsV6
         void OpenClip(string file,string url,bool dense,int budget=50000){
             if(DetailTrial||hausMode=="routeA"||hausMode=="routeB")trial=new MotionTrial(hausMode);
             if(comparison!=null)trial=new MotionTrial(comparison);
-            if(trial!=null){Viewer.PoseOverride=trial.Pose;SceneTrial.Attach(this,trial);}else Viewer.PoseOverride=null;
+            if(trial!=null){Viewer.PoseOverride=trial.Pose;SceneTrial.Attach(this,trial);}else{Viewer.PoseOverride=null;SceneTrial.Attach(this,null);}
             Viewer.SpatialSetup=SetupPages;Viewer.GpuSetup=SetupGpu;
             Viewer.FullCache=Viewer.LoadFineDetail=dense;
             Viewer.Simulation=Simulation;

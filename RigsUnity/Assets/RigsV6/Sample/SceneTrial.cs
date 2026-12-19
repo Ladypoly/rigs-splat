@@ -6,6 +6,7 @@ namespace RigsV6
     // Test launch only. "--es props 12" puts that many objects into the Church route, the same ones as Checks.SceneSpeed.
     // They come from the folder "props" beside the scans. "--es budget 50000" sets the shared budget.
     // "--es heads 4" puts that many lioness heads in a ring around the start of the route instead, facing inwards.
+    // Without a route ("hausTest" not given) the ring is around the place where Church opens, and the viewer moves freely.
     internal sealed class SceneTrial : MonoBehaviour
     {
         static readonly string[] Files={"lioness.rigs","sh3.rigs","ring-sh3.rigs"};
@@ -19,11 +20,15 @@ namespace RigsV6
             bool ring=int.TryParse(HausCompare.Mode("heads"),out int count)&&count>0;
             if(!ring&&(!int.TryParse(HausCompare.Mode("props"),out count)||count<1))return;
             if(int.TryParse(HausCompare.Mode("budget"),out int budget))RigsScene.Budget=budget;
+            var old=harness.GetComponent<SceneTrial>();
+            if(old)DestroyImmediate(old);
             var t=harness.gameObject.AddComponent<SceneTrial>();
-            t.harness=harness;t.trial=trial;trial.Hold=true;
+            t.harness=harness;t.trial=trial;
+            if(trial!=null)trial.Hold=true;
             harness.Viewer.PoseOverride=t.World;
             // Where ChunkFlow starts its walk, in metres. The scan is 0.24 of its own size.
-            MotionTrial.ScenePose(true,5.4f,out var eye,out var turn);
+            Vector3 eye;Quaternion turn;
+            if(trial!=null)MotionTrial.ScenePose(true,5.4f,out eye,out turn);else PerchViewer.ChurchView(out eye,out turn);
             eye*=.24f;
             var flat=Quaternion.Euler(0,turn.eulerAngles.y,0);
             for(int i=0;i<count;i++){
@@ -44,19 +49,20 @@ namespace RigsV6
             }
         }
         Matrix4x4 World(RigsGpu gpu,Matrix4x4 left,Matrix4x4 right,int width,Matrix4x4 normal){
-            var m=trial.Pose(gpu,left,right,width,normal);
+            var m=trial!=null?trial.Pose(gpu,left,right,width,normal):normal;
             // From scan units, with y down, to metres with y up.
             world=m*Matrix4x4.Scale(new Vector3(1/.24f,-1/.24f,1/.24f));
             return m;
         }
         void Update(){
             var view=Camera.main?RigsScene.For(Camera.main):null;
-            trial.Extra=view?.Limit??0;
+            if(trial!=null)trial.Extra=view?.Limit??0;
             if(started)return;
             int ready=0;
             foreach(var p in props)if(p.Ready&&p.gpu.Layered)ready++;
             if(ready<props.Count||RigsScene.Current==null)return;
-            started=true;trial.Hold=false;
+            started=true;
+            if(trial!=null)trial.Hold=false;
             Debug.Log($"RIGS scene trial starts with {props.Count} props, {Time.realtimeSinceStartup:F1} s after launch");
         }
         void OnDestroy(){foreach(var p in props)if(p)Destroy(p.gameObject);}
