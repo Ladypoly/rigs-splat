@@ -23,7 +23,13 @@ Scans from 750,000 splats become `spatial-gs-1` archives with every splat in the
 
 ## Preview
 
-After a conversion the page shows the result in a small 3D view: drag to turn, scroll to zoom, right-drag or Shift-drag to move, double-click to reset. **Flip** turns the view over for scans whose Y axis points up. It draws the 200,000 splat level (all splats of a smaller scan) with base colours only, so it is coarser than the RIGS player and does not change colour with the viewing angle. It needs WebGL 2.
+After a conversion the page shows the result in a large 3D view below the converter. The camera flies:
+
+- **Keyboard:** W A S D move, Q and E go down and up, Shift is faster, R resets.
+- **Mouse:** drag to look around, scroll to move forwards, right-drag to slide.
+- **Touch:** one finger looks around, two fingers slide, moving them apart moves forwards.
+
+**Full screen** fills the screen, **Reset** returns to the start. **Flip** turns the view over for scans whose Y axis points up. It draws the 200,000 splat level (all splats of a smaller scan) with base colours only, so it is coarser than the RIGS player and does not change colour with the viewing angle. It needs WebGL 2.
 
 ## Collider
 

@@ -16,21 +16,31 @@ drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add(
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
 drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); choose(e.dataTransfer.files[0]); });
 
-function show(html, bad) { view?.dispose(); view = null; result.innerHTML = html; result.className = bad ? 'bad' : ''; result.style.display = 'block'; }
+function show(html, bad) { view?.dispose(); view = null; $('view')?.remove(); result.innerHTML = html; result.className = bad ? 'bad' : ''; result.style.display = 'block'; }
 function text(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
 
-// A view of the result to turn and zoom, drawn from the 200,000 splat level.
+// A view of the result to fly through, drawn from the 200,000 splat level. It gets a panel of its own
+// under the converter, as large as the window allows.
 async function look(r) {
-  const p = r.preview, box = document.createElement('div');
+  const p = r.preview, box = document.createElement('section');
   box.id = 'view';
-  box.innerHTML = `<canvas></canvas><p>Preview with ${count(p.count)} of ${count(r.splats)} splats, base colours only. Drag to turn, scroll to zoom,
-    right-drag or Shift-drag to move, double-click to reset. <button type="button" class="secondary small">Flip</button></p>`;
-  result.append(box);
+  box.innerHTML = `<canvas aria-label="3D preview of the converted scan"></canvas>
+    <p><span>Preview with ${count(p.count)} of ${count(r.splats)} splats, base colours only. <b>W A S D</b> move, <b>Q E</b> down and up,
+    <b>Shift</b> faster, drag to look around, scroll to move forwards, right-drag to slide. Touch: one finger looks around, two fingers move.</span>
+    <span class="tools"><button type="button" class="secondary small" data-do="flip">Flip</button><button type="button" class="secondary small" data-do="reset">Reset</button><button type="button" class="secondary small" data-do="full">Full screen</button></span></p>`;
+  document.body.append(box);
   try {
     const {preview} = await import('./preview.mjs');
     if (!box.isConnected) return;
-    view = preview(box.querySelector('canvas'), p);
-    box.querySelector('button').addEventListener('click', () => view?.flip());
+    const canvas = box.querySelector('canvas'), mine = view = preview(canvas, p);
+    box.addEventListener('click', e => {
+      const act = e.target.dataset?.do; if (!act) return;
+      if (act === 'full') document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen?.();
+      else mine[act]();
+      canvas.focus({preventScroll: true});
+    });
+    box.scrollIntoView({behavior: 'smooth', block: 'start'});
+    canvas.focus({preventScroll: true});
   } catch (e) { box.textContent = 'No preview: ' + (e.message || e); }
 }
 

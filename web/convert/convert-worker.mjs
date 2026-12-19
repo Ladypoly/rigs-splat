@@ -4,6 +4,7 @@ import {openSource, InputError} from './source.mjs';
 import {convert} from './pack.mjs';
 
 let abort = null;
+const SILENCE = 45000;
 
 // A worker that cannot start, or stops with an error, ends the conversion with a message. Without this a worker
 // whose script failed to load before its first task would never answer, and the page would wait for ever.
@@ -21,16 +22,26 @@ function workerPool(size) {
     w.onerror = fail; w.onmessageerror = fail;
     all.push(w); idle.push(w);
   }
+  // A worker whose script never finishes loading reports no error. Tasks take a second at most, so a long
+  // silence ends the conversion too. A late tick means this thread was busy itself, which does not count.
+  let heard = performance.now(), ticked = heard;
+  const watch = setInterval(() => {
+    const now = performance.now();
+    if (now - ticked > 5000 || !busy.size) heard = now;
+    ticked = now;
+    if (now - heard > SILENCE) fail({message: 'The conversion workers did not answer. Reload the page and try again.'});
+  }, 2000);
   const pump = () => {
     while (idle.length && queue.length) {
       const w = idle.pop(), {task, transfer, resolve, reject} = queue.shift();
+      if (!busy.size) heard = performance.now();
       busy.set(w, reject);
-      w.onmessage = ({data}) => { busy.delete(w); idle.push(w); pump(); data.error ? reject(new Error(data.error)) : resolve(data.ok); };
+      w.onmessage = ({data}) => { heard = performance.now(); busy.delete(w); idle.push(w); pump(); data.error ? reject(new Error(data.error)) : resolve(data.ok); };
       w.postMessage(task, transfer);
     }
   };
   return {size, run: (task, transfer = []) => new Promise((resolve, reject) => { if (broken) return reject(broken); queue.push({task, transfer, resolve, reject}); pump(); }),
-    close() { all.forEach(w => w.terminate()); }};
+    close() { clearInterval(watch); all.forEach(w => w.terminate()); }};
 }
 
 // Finest pages wait here until the page directory is known. The browser's private disk keeps them out of memory.

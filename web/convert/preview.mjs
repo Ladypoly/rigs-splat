@@ -2,6 +2,7 @@
 // Base colours only: the harmonics that change colour with the viewing angle are left out.
 //
 // preview(canvas, {rec, count, stride, center, radius}) returns {flip(), reset(), dispose()}
+// The camera flies: W A S D and the mouse, or fingers on a touch screen.
 //   rec  records as pack.mjs writes them: xyz floats, quaternion wxyz as int16, then halves for
 //        three log scales, opacity and three DC colours
 const ROW = 512, FOV = 50 * Math.PI / 180;
@@ -110,28 +111,58 @@ export function preview(canvas, {rec, count, stride, center, radius}) {
   gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.clearColor(.05, .05, .06, 1);
 
-  // Gaussian scans mostly have Y pointing down. Flip turns the view over for the others.
-  let up = -1, yaw, pitch, distance, target, queued = 0, gone = false, basis = {r: [1, 0, 0], u: [0, 1, 0]};
-  const reset = () => { yaw = .6; pitch = .25; distance = radius * 2.4; target = [...center]; draw(); };
+  // A camera that flies: an eye position and two angles. Gaussian scans mostly have Y pointing down. Flip
+  // turns the view over for the others.
+  // The middle and size of the scan come from the splats themselves, so stray ones far out don't push the
+  // start position away.
+  const middle = [0, 0, 0]; let reach = radius;
+  {
+    const step = Math.max(1, Math.floor(count / 50000)), m = Math.ceil(count / step), v = new Float32Array(m);
+    for (let d = 0; d < 3; d++) { for (let i = 0; i < m; i++) v[i] = where[i * step * 3 + d]; v.sort(); middle[d] = v[m >> 1]; }
+    for (let i = 0; i < m; i++) { const p = i * step * 3; v[i] = Math.hypot(where[p] - middle[0], where[p + 1] - middle[1], where[p + 2] - middle[2]); }
+    v.sort(); reach = v[Math.floor(m * .75)] || radius || 1;
+  }
+  let up = -1, yaw, pitch, eye, queued = 0, gone = false, then = 0, basis = {f: [0, 0, 1], r: [1, 0, 0], u: [0, 1, 0]};
+  const forward = () => { const cp = Math.cos(pitch), sp = Math.sin(pitch); return [-cp * Math.sin(yaw), -sp * up, cp * Math.cos(yaw) * up]; };
+  // Starts outside, a little above, far enough for three quarters of the splats to fit in the picture.
+  const reset = () => {
+    yaw = .6; pitch = .3;
+    const w = canvas.clientWidth || 16, h = canvas.clientHeight || 10, half = Math.tan(FOV / 2) * Math.min(1, w / h);
+    const f = forward(), d = 1.1 * reach / half;
+    eye = [middle[0] - f[0] * d, middle[1] - f[1] * d, middle[2] - f[2] * d];
+    draw();
+  };
   const depth = new Float32Array(count), order = new Uint32Array(count), key = new Uint16Array(count), starts = new Uint32Array(65537);
+  const keys = new Set(), MOVES = {KeyW: [0, 0, 1], ArrowUp: [0, 0, 1], KeyS: [0, 0, -1], ArrowDown: [0, 0, -1], KeyD: [1, 0, 0], ArrowRight: [1, 0, 0],
+    KeyA: [-1, 0, 0], ArrowLeft: [-1, 0, 0], KeyE: [0, 1, 0], Space: [0, 1, 0], KeyQ: [0, -1, 0]};
+  const shift = (v, by) => { for (let k = 0; k < 3; k++) eye[k] += v[k] * by; };
 
-  function frame() {
+  function frame(now) {
     queued = 0;
     if (gone) return;
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.max(1, Math.round(canvas.clientWidth * ratio)), h = Math.max(1, Math.round(canvas.clientHeight * ratio));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    const cp = Math.cos(pitch), sp = Math.sin(pitch);
-    // Looking from the eye to the target: f forwards, r to the right, u upwards.
-    const f = [-cp * Math.sin(yaw), -sp * up, cp * Math.cos(yaw) * up];
-    const eye = [target[0] - f[0] * distance, target[1] - f[1] * distance, target[2] - f[2] * distance];
+    // Held keys move the eye: forwards and sideways as the camera looks, up and down in the scan.
+    let moving = false;
+    if (keys.size) {
+      const dt = then ? Math.min(.1, (now - then) / 1000) : 0, by = reach * (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 3 : 1) * dt;
+      for (const code of keys) {
+        const m = MOVES[code]; if (!m) continue;
+        moving = true; shift(basis.r, m[0] * by); shift([0, up, 0], m[1] * by); shift(basis.f, m[2] * by);
+      }
+    }
+    then = moving ? now : 0;
+    // f forwards, r to the right, u upwards.
+    const f = forward();
     let r = [-f[2] * up, 0, f[0] * up]; const rl = Math.hypot(r[0], r[2]) || 1; r = [r[0] / rl, 0, r[2] / rl];
     const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
     const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     const view = new Float32Array([r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, -dot(r, eye), -dot(u, eye), dot(f, eye), 1]);
-    const near = Math.max(distance * .02, radius * 1e-4), far = distance + radius * 60, t = 1 / Math.tan(FOV / 2);
+    const away = Math.hypot(eye[0] - center[0], eye[1] - center[1], eye[2] - center[2]);
+    const near = reach * .004, far = away + radius * 60 + reach, t = 1 / Math.tan(FOV / 2);
     const proj = new Float32Array([t * h / w, 0, 0, 0, 0, t, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0]);
-    basis = {r, u};
+    basis = {f, r, u};
 
     // Far splats first, by a counting sort on 16 bits of depth.
     let lo = Infinity, hi = -Infinity;
@@ -151,41 +182,49 @@ export function preview(canvas, {rec, count, stride, center, radius}) {
     gl.uniform2f(uniform('focal'), t * h / 2, t * h / 2); gl.uniform2f(uniform('size'), w, h);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+    if (moving) draw();
   }
   function draw() { if (!queued && !gone) queued = requestAnimationFrame(frame); }
 
-  // One pointer turns, with Shift or the right button it moves the target. Two pointers zoom.
+  // Mouse: drag turns the camera the way the mouse goes, the right or middle button slides, the wheel moves forwards.
+  // Touch: one finger looks around, two fingers slide, and moving them apart moves forwards.
   const off = new AbortController(), on = (type, fn, to = canvas) => to.addEventListener(type, fn, {signal: off.signal, passive: false});
-  const held = new Map(); let gap = 0;
-  const zoom = by => { distance = Math.max(radius * .02, Math.min(radius * 30, distance * by)); draw(); };
-  on('pointerdown', e => { canvas.setPointerCapture(e.pointerId); held.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; });
-  const release = e => { held.delete(e.pointerId); gap = 0; };
+  const held = new Map(); let gap = 0, mid = null;
+  const look = (dx, dy) => { yaw += dx * .003; pitch = Math.max(-1.55, Math.min(1.55, pitch + dy * .003)); };
+  const slide = (dx, dy) => { const step = reach * 2 * Math.tan(FOV / 2) / (canvas.clientHeight || 1); shift(basis.r, -dx * step); shift(basis.u, dy * step); };
+  canvas.tabIndex = 0;
+  on('pointerdown', e => { canvas.focus({preventScroll: true}); canvas.setPointerCapture(e.pointerId); held.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; mid = null; });
+  const release = e => { held.delete(e.pointerId); gap = 0; mid = null; };
   on('pointerup', release); on('pointercancel', release);
   on('pointermove', e => {
     const last = held.get(e.pointerId); if (!last) return;
     const dx = e.clientX - last[0], dy = e.clientY - last[1]; held.set(e.pointerId, [e.clientX, e.clientY]);
-    if (held.size === 2) {
-      const [a, b] = [...held.values()], now = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      if (gap && now) zoom(gap / now);
-      gap = now; return;
-    }
-    if (e.shiftKey || e.buttons & 2) {
-      const step = distance * 2 * Math.tan(FOV / 2) / canvas.clientHeight, {r, u} = basis;
-      for (let k = 0; k < 3; k++) target[k] += (-dx * r[k] + dy * u[k]) * step;
-    } else {
-      yaw -= dx * .008; pitch = Math.max(-1.55, Math.min(1.55, pitch + dy * .008));
-    }
+    if (held.size >= 2) {
+      const [a, b] = [...held.values()], now = Math.hypot(a[0] - b[0], a[1] - b[1]), at = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      if (gap && now) shift(basis.f, reach * .8 * Math.log(now / gap));
+      if (mid) slide(at[0] - mid[0], at[1] - mid[1]);
+      gap = now; mid = at;
+    } else if (e.buttons & 6) slide(dx, dy);
+    else look(dx, dy);
     draw();
   });
-  on('wheel', e => { e.preventDefault(); zoom(Math.exp(e.deltaY * (e.deltaMode ? .05 : .0015))); });
+  on('wheel', e => { e.preventDefault(); shift(basis.f, -e.deltaY * (e.deltaMode ? .05 : .0015) * reach); draw(); });
   on('contextmenu', e => e.preventDefault());
   on('dblclick', reset);
-  on('resize', draw, window);
+  on('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'KeyR') { reset(); return; }
+    if (!MOVES[e.code] && !e.code.startsWith('Shift')) return;
+    e.preventDefault(); keys.add(e.code); draw();
+  });
+  on('keyup', e => { keys.delete(e.code); });
+  on('blur', () => keys.clear());
+  const sized = new ResizeObserver(draw); sized.observe(canvas);
   reset();
 
   return {
-    flip() { up = -up; draw(); },
+    flip() { up = -up; reset(); },
     reset,
-    dispose() { gone = true; off.abort(); cancelAnimationFrame(queued); gl.getExtension('WEBGL_lose_context')?.loseContext(); },
+    dispose() { gone = true; off.abort(); sized.disconnect(); cancelAnimationFrame(queued); gl.getExtension('WEBGL_lose_context')?.loseContext(); },
   };
 }

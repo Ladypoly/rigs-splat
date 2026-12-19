@@ -28,7 +28,7 @@ The Unity parts need **Unity 6000.3**. The player also needs **URP 17.3**.
 2. Drop a PLY, SPLAT, SPZ, SOG, KSPLAT or compressed PLY file on the page. The zip that [SuperSplat](https://superspl.at) offers as a download works as it is.
 3. For a scan people can walk on, tick **Make collider**. [What it does](web/convert/README.md#collider)
 4. Press **Convert** and choose where to save the `.rigs` file.
-5. Look at the result in the 3D preview under the progress bar. [What it shows](web/convert/README.md#preview)
+5. Fly through the result in the 3D preview below the converter, with W A S D and the mouse. [What it shows](web/convert/README.md#preview)
 
 Your file stays on your computer. Nothing is uploaded.
 
