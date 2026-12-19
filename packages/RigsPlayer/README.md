@@ -6,7 +6,7 @@ A Unity package that streams and plays `.rigs` Gaussian splat archives in URP. I
 
 You need Unity 6000.3 with URP 17.3. In **Window → Package Manager → +**, choose one of these:
 
-- **Install package from tarball** and pick `com.sidequest.creator-sdk.rigs-player-0.1.12.tgz`.
+- **Install package from tarball** and pick `com.sidequest.creator-sdk.rigs-player-0.1.13.tgz`.
 - **Install package from disk** and pick `package.json` in this folder.
 - **Install package from git URL** with `https://github.com/SideQuestVR/rigs-splat.git?path=/packages/RigsPlayer#main`. The repository is private, so Git on this PC needs access to it.
 

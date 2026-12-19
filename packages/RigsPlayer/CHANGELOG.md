@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.13
+
+- Fixed: with `Auto`, a change of the render scale on a headset was followed by more steps down, to the lowest scale. The stall of the change itself counted as a slow GPU. Seen on Quest 2.
+- Where the headset reports no GPU time, as on Quest 2, a single slow half second no longer lowers the quality, and a spatial scan no longer raises the render scale above 0.52. Every change of the scale stalls the headset for a moment. Up to 87,500 splats are still reached there, 100,000 not.
+- Fixed: clips that open elsewhere in the scene no longer lower the quality of a scan that is already shown.
+
 ## 0.1.12
 
 - New: `RigsScene.Quality`, a slider from performance (0) to quality (1). It limits how far splats and resolution go up. The frame rate of the display always comes first.

@@ -256,6 +256,7 @@ namespace RigsV6
             if(!network.ready)return;
             if(gpu==null){
                 try{Begin();}catch(Exception e){Fail(e);return;}
+                RigsScene.Opened=Time.realtimeSinceStartupAsDouble;
                 Loaded?.Invoke();
                 // A handler may have closed or replaced the clip.
                 if(gpu==null)return;

@@ -1,6 +1,6 @@
 # Best quality at a steady frame rate on every device
 
-**Status, 19 December 2026:** player 0.1.12 has the slider, the higher splat limits and the frame rate control for large scans. Measured on PC. The Quest 2 run is open. Quest 3, Steam Frame and PCVR are untested.
+**Status, 19 December 2026:** player 0.1.12 has the slider, the higher splat limits and the frame rate control for large scans. Measured on PC. Church ran on Quest 2 and led to player 0.1.13, see [Quest 2, first run](#quest-2-first-run). Haus, Lioness and a movie have not run there with the new control. Quest 3, Steam Frame and PCVR are untested.
 
 **In short:** one slider goes from performance to quality, and the frame rate of the display always comes first. At full quality the player keeps adding splats and resolution while frames are on time, and takes them back when they are late. The device only decides where it starts and where it stops.
 
@@ -10,11 +10,33 @@
 
 | Device | Lowest | Start | Highest | Tested |
 | --- | --- | --- | --- | --- |
-| Quest 2, unknown headsets | 62,500 at scale 0.42 | 62,500 at 0.52 | 100,000 at 0.70 | Not on the headset yet |
+| Quest 2, unknown headsets | 62,500 at scale 0.42 | 62,500 at 0.52 | 100,000 at 0.70. Without GPU time, as on Quest 2 today: 87,500 at 0.52 | Church only |
 | Quest 3, Steam Frame standalone | 62,500 at 0.42 | 75,000 at 0.60 | 150,000 at 1.00 | No |
 | PC and PCVR | 62,500 | 200,000 | 400,000 | PC, not PCVR |
 
 Scale is the part of the headset's own eye resolution. On Quest 2, 0.52 is 750 pixels and 0.70 is 1,008. PC resolution is never changed. These are limits for large scans. While the head moves, the player uses 8 to 13% fewer splats, and 20% fewer right after late frames, as before.
+
+### Quest 2, first run
+
+Church on a resting Quest 2, the same 25 second route four times: alone, with twelve objects, with twelve objects, alone. One series per version, numbers only, nobody looked into the headset.
+
+| | Version | Frames per second | Late frames of 1,800 | Width in pixels |
+| --- | --- | --- | --- | --- |
+| Alone | 0.1.11 | 72.0 and 71.9 | 1 and 1 | 750 |
+| Alone | 0.1.12 | 70.6 and 71.2 | 17 and 7 | Up to 1,008 at first, then 606 for 76% of the first run and 750 for 80% of the last |
+| Alone | 0.1.13 | 72.0 and 71.9 | 1 and 2 | 750 |
+| Twelve objects | 0.1.11 | 70.6 and 70.6 | 4 and 3 | 750 |
+| Twelve objects | 0.1.12 | 71.1 and 72.0 | 8 and 0 | 606 to 664, 750 for 2% of one run |
+| Twelve objects | 0.1.13 | 70.9 and 71.0 | 6 and 6 | 750 for 9 seconds, then 664 |
+
+- **Every change of the render scale stalls the Quest 2.** Single frames took 57 to 97 ms, up to 0.3 seconds in all, in both directions.
+- **0.1.12 took its own stall for a slow GPU.** It stepped down again and again, from 0.70 to 0.42 in 2.5 seconds, and then waited up to two minutes before it tried to go up.
+- **0.1.13** ignores the 0.6 seconds after a change, forgives a single slow half second, and ignores frames while another clip opens. Without GPU time a scan no longer raises the scale above its start, because every try costs a stall and a failed one costs two.
+- With that, Church alone is the same as with 0.1.11. An earlier build of 0.1.13 that still went up held 866 pixels for two thirds of the route and failed at 1,008 each time, with three stalls per route.
+- With twelve objects 0.1.13 steps down once, after 9 seconds, with one stall of 87 ms. It did not come back to 750 in the 16 seconds that were left.
+- The first start of 0.1.12 after its install ended in a Vulkan error of the headset's runtime after 9 seconds. It did not come back in 4 more starts of 0.1.12, 4 of 0.1.11 and 13 of 0.1.13. The cause is unknown.
+
+Going above 0.52 on Quest 2 needs step 1 below, GPU time, or a change of resolution that does not stall.
 
 ### More splats on PC are visibly sharper
 
@@ -142,7 +164,7 @@ GPU time at the start setting, measured with 0.1.6. A frame has 13.9 ms at 72 fp
 | 1 | **See GPU time.** Read the Quest counter, add the flat PC and PCVR sources, log them | Quest 2 value is within 0.5 ms of the system log on Church | Open |
 | 2 | **Lift the 62,500 limit** for large scans on capable devices. Make fades, reserves and memory follow the budget. Score splat count against resolution on PC | Church draws 200,000 on PC, sharper than now. 62,500 selects the same as 0.1.11 | Done |
 | 3 | **One controller per scene**, with profiles. Replaces the separate rules for clips, scans and the shared budget | Simulated devices at 0.5 to 8 times Quest 2 speed settle without swinging, on 60 to 120 Hz | Large scans done, the rest open |
-| 4 | **Quest 2 test** of Church, Haus, Lioness, a movie and the twelve objects, plus the two ways to change resolution | 72 fps held, no scan softer than now unless it missed 72 fps before, no visible hitch | Open, app is built |
+| 4 | **Quest 2 test** of Church, Haus, Lioness, a movie and the twelve objects, plus the two ways to change resolution | 72 fps held, no scan softer than now unless it missed 72 fps before, no visible hitch | Church and the twelve objects ran, see above. The rest is open |
 | 5 | **PCVR and other headsets.** Remembered level, then foveation that follows the eyes | Someone with the device confirms it | Open |
 
 ## How we test without every headset

@@ -31,6 +31,13 @@ namespace RigsV6
         internal static volatile bool Shared;
         static Vector3 eye;
         static bool looked;
+        // Opening a clip takes processor time. Automatic quality of the other players does not judge those frames.
+        internal static double Opened=-100;
+        internal static bool Busy(double now){
+            if(now-Opened<1.5)return true;
+            foreach(var q in present)if(q.Opening)return true;
+            return false;
+        }
         internal static void Enter(RigsPlayer p){if(!present.Contains(p))present.Add(p);Shared=present.Count>1;}
         internal static void Leave(RigsPlayer p){present.Remove(p);Shared=present.Count>1;Trim();}
         // Two clips open at a time, so many small ones don't compete for the disk and the processor. The important ones go first.

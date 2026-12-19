@@ -21,7 +21,8 @@ namespace RigsV6.Editor
                         t+=36/fps;
                         for(int k=0;k<36;k++)auto.Glide();
                         bool changed=auto.Decide(t,fps,timing?ms:0,72);
-                        if(t>30&&t<90){windows++;if(changed)changes++;}
+                        // Without GPU timing the climb in resolution takes about a minute.
+                        if(t>(timing?30:60)&&t<90){windows++;if(changed)changes++;}
                         if(t>30&&!(t>90&&t<96)&&fps<70&&auto.Level>0)late++;
                     }
                     Debug.Log($"Auto load={load} timing={timing} level={auto.Level} splats={(int)auto.Splats} changes={changes}/{windows} late={late}");
@@ -29,6 +30,12 @@ namespace RigsV6.Editor
                     Require(late<=(timing?3:12),"Quality misses frames");
                 }
             }
+            // A scan on a headset without GPU timing gains splats but keeps its resolution. With timing it goes on.
+            var blind=new AutoQuality(AutoQuality.Headset,2){BlindScale=.52f};
+            for(int i=0;i<400;i++)blind.Decide(i*.5,72,0,72);
+            Require(blind.Current.scale==.52f&&blind.Current.splats==87500,"Blind scale "+blind.Current.scale+" "+blind.Current.splats);
+            for(int i=400;i<440;i++)blind.Decide(i*.5,72,5,72);
+            Require(blind.Current.scale==.7f,"Timed scale");
             string file=Arg("-mint","../outputs/MMA/mma-full.rigs"),folder=Arg("-mintOut","../outputs/MMA/Auto");
             Directory.CreateDirectory(folder);
             using var stream=new RigsStream("",Application.temporaryCachePath,false,0,file,movie:AutoQuality.MaxSplats);

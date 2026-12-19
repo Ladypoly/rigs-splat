@@ -15,6 +15,9 @@ namespace RigsV6
             public Step(float s,int n){scale=s;splats=n;}
         }
         internal const int MaxSplats=120000;
+        // Time after a change of resolution that says nothing about the new level. On Quest 2 the change itself
+        // stalls for up to 0.3 s, spread over six frames.
+        const double Settle=.6;
         internal static readonly Step[] Movie={new Step(.42f,40000),new Step(.46f,45000),new Step(.46f,52000),new Step(.52f,52000),new Step(.52f,62500),
             new Step(.52f,72000),new Step(.58f,72000),new Step(.58f,84000),new Step(.64f,84000),new Step(.64f,100000),new Step(.7f,100000),new Step(.7f,MaxSplats)};
         internal static readonly Step[] Tree={new Step(.52f,50000),new Step(.6f,50000),new Step(.7f,50000),new Step(.8f,50000),new Step(.9f,50000),new Step(1f,50000)};
@@ -41,6 +44,10 @@ namespace RigsV6
         double retry,raised=-100;
         float wait=16;
         bool proving;
+        int strikes;
+        // Highest scale to try without GPU timing. Every change of resolution stalls a headset for a moment, and a try
+        // that fails costs two.
+        internal float BlindScale=float.MaxValue;
         // Leaves out what the settings hold fixed. A table with one step needs no controller.
         internal static Step[] Build(bool movie,bool splats,bool scale,int fixedSplats,out int start){
             var table=movie?Movie:Tree;
@@ -65,7 +72,12 @@ namespace RigsV6
             float frame=1000f/hz;
             bool slow=fps<.965f*hz;
             // A stall with an idle GPU is not caused by rendering cost.
-            bool stress=ms>0?ms>.9f*frame||slow&&ms>.72f*frame:slow;
+            // Without GPU timing one slow window may be a single stall. It takes a clear miss, two slow windows
+            // within two seconds, or a level that was raised a moment ago.
+            strikes=slow?strikes+3:Math.Max(0,strikes-1);
+            bool stress=ms>0?ms>.9f*frame||slow&&ms>.72f*frame:slow&&(proving||strikes>=4||fps<.85f*hz);
+            // After a step down the next slow window counts at once.
+            if(stress)strikes=1;
             if(stress){
                 good=0;
                 if(Level==0)return false;
@@ -76,14 +88,15 @@ namespace RigsV6
                 return true;
             }
             if(proving&&now-raised>20){proving=false;wait=16;}
-            if(Level>=Top||slow){good=0;return false;}
+            if(Level>=Top||slow||ms<=0&&steps[Level+1].scale>BlindScale){good=0;return false;}
             if(Level+1>=ceiling){
                 // Retry early when the view became much cheaper.
                 if(now<retry&&!(ms>0&&Predict(ms,Level+1)<.65f*frame)){good=0;return false;}
                 ceiling=int.MaxValue;
             }
             if(ms>0&&Predict(ms,Level+1)>.83f*frame){good=0;return false;}
-            if(++good<(ms>0?3:8))return false;
+            // A blind step in resolution has to be worth its stall.
+            if(++good<(ms>0?3:steps[Level+1].scale!=steps[Level].scale?24:8))return false;
             good=0;Level++;raised=now;proving=true;
             return true;
         }
@@ -91,7 +104,7 @@ namespace RigsV6
         // Follows the slider down at once. Going up is left to the measurements.
         internal bool Limit(){
             if(Level<=Top)return false;
-            Level=Top;good=0;proving=false;return true;
+            Level=Top;good=0;proving=false;strikes=0;return true;
         }
         internal void Glide(){
             int target=steps[Level].splats;
@@ -105,9 +118,10 @@ namespace RigsV6
         readonly List<XRDisplaySubsystem> displays=new List<XRDisplaySubsystem>();
         XRDisplaySubsystem display;
         int passes,frames,late,valid;
-        double previous,start,gpuTime,opened;
+        double previous,start,gpuTime,opened,settled;
         internal AutoQuality(RigsPlayer p,Step[] table,int start,bool scale):this(table,start){
             player=p;scaled=scale;opened=Time.realtimeSinceStartupAsDouble;
+            if(Pages!=null)BlindScale=table[Math.Min(start,table.Length-1)].scale;
             Apply();Reset(opened);
         }
         SpatialCache Pages=>player.gpu.clip.spatial;
@@ -139,6 +153,8 @@ namespace RigsV6
             // Ignore pauses, an unworn headset and frames that did not draw the clip.
             if(!gpu.SinglePass&&Application.isMobilePlatform||passes==gpu.Passes||now-previous>.2){passes=gpu.Passes;Reset(now);return;}
             passes=gpu.Passes;
+            // A new eye resolution costs a few frames by itself. So does a clip that opens elsewhere in the scene.
+            if(now<settled||RigsScene.Busy(now)){Reset(now);return;}
             if(display==null||!display.running){
                 SubsystemManager.GetSubsystems(displays);
                 display=displays.Find(x=>x.running);
@@ -162,7 +178,7 @@ namespace RigsV6
             // Opening a scan or arriving somewhere new costs processor time that fewer splats would not save.
             if(Pages!=null&&(now-opened<3||Pages.Missing>100)){Reset(now);return;}
             bool changed=Decide(now,fps,ms,hz);
-            if(changed)Apply();
+            if(changed){Apply();if(scaled)settled=now+Settle;}
 #if RIGS_DEBUG
             if(changed||++quiet>=8){
                 quiet=0;
