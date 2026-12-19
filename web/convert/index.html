@@ -92,7 +92,7 @@
     <label class="scale" for="scale">Scale</label>
     <input id="scale" type="number" value="1" min="0.0001" step="any">
     <label class="check"><input id="collider" type="checkbox"> Make collider</label>
-    <label class="check" title="About a third to a half smaller, with no visible difference. Needs RIGS Player 0.1.15 or later. Turn off for older players."><input id="compact" type="checkbox" checked> Smaller file</label>
+    <label class="check" title="A third smaller without harmonics, up to five times smaller with them. Needs RIGS Player 0.1.16 or later. Turn off for older players."><input id="compact" type="checkbox" checked> Smaller file</label>
     <span style="flex:1"></span>
     <button id="go" disabled>Convert</button>
     <button id="stop" class="secondary" disabled>Cancel</button>
@@ -111,7 +111,7 @@
   <div id="result"></div>
 
   <footer>Scans from 750,000 splats become spatial archives that keep every splat. Smaller ones get the 200,000 and 50,000 splat tiers.
-    <b>Smaller file</b> needs RIGS Player 0.1.15 or later. Same packing as RIGS → Convert in Unity. Sharpening is not available here yet.<br>
+    <b>Smaller file</b> needs RIGS Player 0.1.16 or later. Same packing as RIGS → Convert in Unity. Sharpening is not available here yet.<br>
     SPZ, SOG and other compressed formats are read with <a href="https://github.com/playcanvas/splat-transform">PlayCanvas SplatTransform</a> (MIT).</footer>
 </main>
 <script type="module" src="./app.mjs"></script>

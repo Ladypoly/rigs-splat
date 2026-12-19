@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 namespace RigsV6.Editor
 {
-    // Batch conversion. RIGS_CONVERT holds source|output|scale|sharpen rows separated by semicolons.
+    // Batch conversion. RIGS_CONVERT holds source|output|scale|sharpen|legacy rows separated by semicolons.
     public static partial class Checks
     {
         public static void ConvertFiles(){
@@ -17,6 +17,7 @@ namespace RigsV6.Editor
                 if(Environment.GetEnvironmentVariable("RIGS_PYTHON") is string python)o.mintPython=o.sharpenPython=python;
                 if(c.Length>2)o.scale=float.Parse(c[2],System.Globalization.CultureInfo.InvariantCulture);
                 o.sharpen=c.Length>3&&c[3]=="sharpen";
+                o.compact=!(c.Length>4&&c[4]=="legacy");
                 var job=Converter.Start(o);
                 try{job.Task.Wait();}catch(AggregateException){}
                 while(job.Log.TryDequeue(out var line))Debug.Log("RIGS convert "+line);

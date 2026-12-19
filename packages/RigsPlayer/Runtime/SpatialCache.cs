@@ -193,6 +193,7 @@ namespace RigsV6
                 &&h.center?.Length==3&&Array.TrueForAll(h.center,float.IsFinite)
                 &&h.sizes?.Length==1+(h.levels-1)*h.cells&&h.counts?.Length==h.levels*h.cells&&h.boxes?.Length==10*h.cells
                 &&Array.TrueForAll(h.boxes,float.IsFinite));
+            RigsQuant.Prepare(h);
             var cache=new SpatialCache(h,offset,length,quality){remote=!source.Local};
             var first=cache.Decode(source,0,cache.baseCount);
             var records=new uint[cache.baseCount*cache.Stride];Array.Copy(first,records,records.Length);
@@ -283,8 +284,8 @@ namespace RigsV6
         static void Fit(ref byte[] buffer,int size){if(buffer.Length<size)buffer=new byte[Math.Max(size,2*buffer.Length)];}
         // The result may be longer than the records. Give it back to the shared pool after use.
         uint[] Decode(RangeSource source,int block,int n){
-            bool compact=h.codec==RigsQuant.Codec;
-            int size=h.sizes[block],length=compact?RigsQuant.Length(n,h.rest):n*Stride*4;
+            bool compact=RigsQuant.Compact(h.codec);
+            int size=h.sizes[block],length=compact?RigsQuant.Length(h,n):n*Stride*4;
             Fit(ref packed,size);Fit(ref planes,length);
             source.Read(start[block],size,packed,true);
             Check(packed[0]==0x78);
@@ -299,7 +300,7 @@ namespace RigsV6
             Check(Adler(new ReadOnlySpan<byte>(planes,0,length))==sum);
             var rows=ArrayPool<uint>.Shared.Rent(n*Stride);
             if(compact){
-                try{RigsQuant.Unpack(planes,0,n,h.rest,rows);}catch{ArrayPool<uint>.Shared.Return(rows);throw;}
+                try{RigsQuant.Unpack(planes,0,n,h.rest,rows,h.shared,h.entries);}catch{ArrayPool<uint>.Shared.Return(rows);throw;}
                 return rows;
             }
             for(int k=0;k<Stride;k++){

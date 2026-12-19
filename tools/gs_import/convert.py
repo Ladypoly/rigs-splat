@@ -221,5 +221,7 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source',type=Path);parser.add_argument('output',type=Path)
     parser.add_argument('--legacy',action='store_true',help='larger pages that players before 0.1.15 read')
+    # This script keeps the harmonics of every splat. For a palette, convert with --legacy and rewrite the result
+    # with tools/gs_import/compact.mjs.
     args=parser.parse_args()
     print(json.dumps(bake(args.source,args.output,not args.legacy),indent=2))

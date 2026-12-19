@@ -322,9 +322,9 @@ namespace RigsV6.Convert
             var full=new Toggle("Use full speed"){value=settings.fullSpeed,tooltip="Uses nearly all processor threads and the whole graphics card."};
             full.RegisterValueChangedCallback(e=>settings.fullSpeed=e.newValue);panel.Add(full);
             Text(panel,"Off keeps your PC usable while we convert. It takes a bit longer.","small","hint");
-            var compact=new Toggle("Smaller file"){value=settings.compact,tooltip="Stores splats with fewer bits. About a third to a half smaller, with no visible difference."};
+            var compact=new Toggle("Smaller file"){value=settings.compact,tooltip="Stores splats with fewer bits and harmonics in a shared palette. A third smaller without harmonics, up to five times smaller with them."};
             compact.RegisterValueChangedCallback(e=>settings.compact=e.newValue);panel.Add(compact);
-            Text(panel,"Needs RIGS Player 0.1.15 or later. Turn off for older players. Sharpened scans are not made smaller yet.","small","hint");
+            Text(panel,"Needs RIGS Player 0.1.16 or later (0.1.15 for scans without harmonics). Turn off for older players. Sharpened scans are not made smaller yet.","small","hint");
             bool can=Tools.Get(Tools.SharpenPython)!="";
             var sharpen=new Toggle("Sharpen on the GPU"){value=settings.sharpen&&can,tooltip="Fits the reduced levels to renders of the full scan."};
             sharpen.RegisterValueChangedCallback(e=>settings.sharpen=e.newValue);sharpen.SetEnabled(can);panel.Add(sharpen);

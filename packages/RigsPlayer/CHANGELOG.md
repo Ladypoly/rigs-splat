@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.16
+
+- New: reads pages with a shared harmonics palette (`zlib-quant-2`). The browser converter and the Unity converter write them by default for scans with harmonics. Church went from 1,077 MB to 580 MB (2,065 MB with plain pages), Lioness from 156 MB to 61 MB (307 MB). Against the plain archive, pictures in the Unity player measured 37 to 45 dB for Church and 33 to 39 dB for Lioness; side by side no difference was visible.
+- Not measured yet: palette pages on Quest 2.
+
 ## 0.1.15
 
 - New: reads compact pages (`zlib-quant-1`) in still and spatial scans. The converters write them by default. Files are about a third to a half smaller: a 2,000,000-splat scan without harmonics went from 78.8 MB to 51.0 MB, a 4,740,289-splat scan from 166.7 MB to 106.8 MB. Older archives play as before.

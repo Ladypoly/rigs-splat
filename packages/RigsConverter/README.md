@@ -6,7 +6,7 @@ A Unity Editor plugin that turns Gaussian splat files into `.rigs` archives. It 
 
 In **Window → Package Manager → +**, choose one of these:
 
-- **Install package from tarball** and pick `com.sidequest.creator-sdk.rigs-converter-1.4.0.tgz`. This one also contains Node.js for Windows.
+- **Install package from tarball** and pick `com.sidequest.creator-sdk.rigs-converter-1.5.0.tgz`. This one also contains Node.js for Windows.
 - **Install package from disk** and pick `package.json` in this folder.
 - **Install package from git URL** with `https://github.com/SideQuestVR/rigs-splat.git?path=/packages/RigsConverter#main`. The repository is private, so Git on this PC needs access to it.
 
@@ -32,7 +32,7 @@ Conversions leave room for other programs. They use half of the processor thread
 
 Sharpen never uses more graphics memory than is free. A scan that does not fit is still converted, and the list says that it was not sharpened.
 
-**Smaller file** under Options is on at first. It writes compact pages, which make still and spatial scans about a third to a half smaller with no visible difference. They need RIGS Player 0.1.15 or later, so turn it off for older players. Sharpened scans are written the older way for now. From a script, set `compact = false`.
+**Smaller file** under Options is on at first. It stores every splat with fewer bits, and the harmonics once in a shared palette. A scan without harmonics gets a third smaller, a scan with harmonics up to five times smaller, with a small loss in view-dependent colour. These files need RIGS Player 0.1.16 or later (0.1.15 for still scans without harmonics), so turn it off for older players. Sharpened scans are written the older way for now. From a script, set `compact = false`.
 
 Options apply to the files you add afterwards. Archives can be several gigabytes, so keep `Assets/RIGS` out of version control.
 

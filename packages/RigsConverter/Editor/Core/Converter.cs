@@ -21,7 +21,7 @@ namespace RigsV6.Convert
         public string scripts="",mintfmt="";
         public float scale=1;
         public bool sharpen;
-        // Smaller pages that need RIGS Player 0.1.15 or later. Off writes files that every player reads. Sharpened scans are always written the older way.
+        // Smaller pages that need RIGS Player 0.1.16 or later (0.1.15 for scans without harmonics). Off writes files that every player reads. Sharpened scans are always written the older way.
         public bool compact=true;
         // Off leaves room for other programs: half the processor threads, low priority, and pauses and spare memory on the graphics card.
         public bool fullSpeed;

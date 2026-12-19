@@ -6,7 +6,7 @@ A Unity package that streams and plays `.rigs` Gaussian splat archives in URP. I
 
 You need Unity 6000.3 with URP 17.3. In **Window → Package Manager → +**, choose one of these:
 
-- **Install package from tarball** and pick `com.sidequest.creator-sdk.rigs-player-0.1.15.tgz`.
+- **Install package from tarball** and pick `com.sidequest.creator-sdk.rigs-player-0.1.16.tgz`.
 - **Install package from disk** and pick `package.json` in this folder.
 - **Install package from git URL** with `https://github.com/SideQuestVR/rigs-splat.git?path=/packages/RigsPlayer#main`. The repository is private, so Git on this PC needs access to it.
 
@@ -117,7 +117,7 @@ The player reads the type from the archive, so there is nothing to choose.
 | `anim-1` | Movie with curve-coded motion. Older files name it `mint-gs-1` and still play. | Up to 400,000 on desktop. 40,000 to 120,000 on mobile with `Auto`. |
 | No profile | Animated surface | Up to 200,000 on desktop, 50,000 on mobile |
 
-**Smaller files:** still and spatial scans come with plain pages (`zlib-planes`) or compact pages (`zlib-quant-1`). Compact pages store positions in 14 bits per run of 64 splats, rotations in 30 bits, sizes in 10 bits and opacity, colour and harmonics in 8 bits. They are about a third to a half smaller and look the same. The player reads both and needs version 0.1.15 or later for compact pages. Older players refuse such a file with an error. `node tools/gs_import/compact.mjs in.rigs out.rigs` rewrites an existing archive with compact pages.
+**Smaller files:** still and spatial scans come with plain pages (`zlib-planes`) or compact pages (`zlib-quant-1`). Compact pages store positions in 14 bits per run of 64 splats, rotations in 30 bits, sizes in 10 bits and opacity, colour and harmonics in 8 bits. They are about a third to a half smaller and look the same. The player reads both and needs version 0.1.15 or later for compact pages. Since 0.1.16 the player also reads `zlib-quant-2`, where the splats share a palette of up to 65,536 sets of harmonics and each stores a 2-byte number instead. That makes a scan with harmonics up to five times smaller than with plain pages, with a small loss in view-dependent colour. Older players refuse a file they cannot read with an error. `node tools/gs_import/compact.mjs in.rigs out.rigs` rewrites an existing archive with compact pages.
 
 **Size:** at scale 1, scans and movies have a radius of 5.9 units around the object's position. Surface clips keep the size in the file. Use a uniform, positive scale.
 

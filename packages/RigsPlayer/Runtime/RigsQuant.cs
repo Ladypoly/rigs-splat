@@ -14,13 +14,36 @@ namespace RigsV6
     //     16     opacity, 0 to 255
     //     17-19  DC colours, 0 to 255
     //     20-    harmonics, 0 to 255
+    // Codec "zlib-quant-2" has two planes from 20 instead: the uint16 number of the splat's entry in the palette.
+    // The palette is in the header: up to 65,536 entries of rest bytes, one plane per coefficient, as a zlib
+    // stream in base64, with the lowest value and the step of every coefficient.
     // Unpack turns a page into the records of the older "zlib-planes" pages, so the rest of the player
     // does not know the difference.
     internal static class RigsQuant
     {
-        internal const string Codec="zlib-quant-1";
-        internal static bool Known(string codec)=>codec=="zlib-planes"||codec==Codec;
-        internal static int Length(int n,int rest)=>24*((n+63)/64)+24+n*(20+rest);
+        internal const string Codec="zlib-quant-1",Shared="zlib-quant-2";
+        internal static bool Known(string codec)=>codec=="zlib-planes"||Compact(codec);
+        internal static bool Compact(string codec)=>codec==Codec||codec==Shared;
+        internal static int Length(RigsClip.Header h,int n)=>24*((n+63)/64)+24+n*(h.codec==Shared?22:20+h.rest);
+
+        // Reads the palette of the header into words that Unpack copies into a record. Call once after parsing.
+        internal static void Prepare(RigsClip.Header h){
+            h.shared=null;h.entries=0;
+            if(h.codec!=Shared)return;
+            var p=h.palette;
+            Check(h.rest>0&&p!=null&&p.count>=1&&p.count<=65536&&p.low?.Length==h.rest&&p.step?.Length==h.rest&&!string.IsNullOrEmpty(p.data));
+            byte[] packed=null;
+            try{packed=Convert.FromBase64String(p.data);}catch(FormatException){Check(false);}
+            Check(packed.Length>=6);
+            var raw=RigsClip.Inflate(packed,0,packed.Length,p.count*h.rest);
+            int words=(h.rest+1)/2;var table=new uint[p.count*words];
+            for(int d=0;d<h.rest;d++){
+                float lo=p.low[d],step=p.step[d];
+                Check(float.IsFinite(lo)&&float.IsFinite(step)&&step>=0);
+                for(int e=0,from=d*p.count;e<p.count;e++)table[e*words+(d>>1)]|=(uint)Half(lo+raw[from+e]*step)<<(16*(d&1));
+            }
+            h.shared=table;h.entries=p.count;p.data=null;
+        }
 
         static readonly short[] Turn=new short[1024];
         static readonly ushort[] Opacity=new ushort[256];
@@ -32,7 +55,8 @@ namespace RigsV6
         static void Check(bool ok){if(!ok)throw new InvalidDataException("Invalid RGS6 compact page");}
 
         // rows gets 9+(rest+1)/2 words for each of the n splats, from index 0.
-        internal static void Unpack(byte[] raw,int at,int n,int rest,uint[] rows){
+        // shared holds the palette words of a "zlib-quant-2" archive, or is null.
+        internal static void Unpack(byte[] raw,int at,int n,int rest,uint[] rows,uint[] shared=null,int entries=0){
             int runs=(n+63)/64,page=at+24*runs,p=page+24,stride=9+(rest+1)/2;
             scales??=new ushort[1024];colours??=new ushort[256];waves??=new ushort[256];
             void Table(ushort[] table,int slot){
@@ -40,7 +64,7 @@ namespace RigsV6
                 Check(float.IsFinite(lo)&&float.IsFinite(step)&&step>=0);
                 for(int t=0;t<table.Length;t++)table[t]=Half(lo+t*step);
             }
-            Table(scales,0);Table(colours,1);Table(waves,2);
+            Table(scales,0);Table(colours,1);if(shared==null)Table(waves,2);
             Array.Clear(rows,0,n*stride);
             for(int g=0;g<runs;g++){
                 int head=at+24*g,from=g*64,to=Math.Min(n,from+64);
@@ -72,7 +96,13 @@ namespace RigsV6
                 rows[w+2]=colours[raw[c+i]]|(uint)colours[raw[c+n+i]]<<16;
                 rows[w+3]=colours[raw[c+2*n+i]];
             }
-            for(int k=0;k<rest;k++){
+            if(shared!=null){
+                int words=(rest+1)/2,high=h+n;
+                for(int i=0,w=9;i<n;i++,w+=stride){
+                    int e=raw[h+i]|raw[high+i]<<8;Check(e<entries);
+                    Array.Copy(shared,e*words,rows,w,words);
+                }
+            }else for(int k=0;k<rest;k++){
                 int plane=h+k*n,shift=16*(k&1);
                 for(int i=0,w=9+(k>>1);i<n;i++,w+=stride)rows[w]|=(uint)waves[raw[plane+i]]<<shift;
             }

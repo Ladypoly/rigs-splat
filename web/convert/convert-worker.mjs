@@ -41,6 +41,8 @@ function workerPool(size) {
     }
   };
   return {size, run: (task, transfer = []) => new Promise((resolve, reject) => { if (broken) return reject(broken); queue.push({task, transfer, resolve, reject}); pump(); }),
+    // Messages reach a worker in order, so a task that follows sees what was told.
+    tell: async task => { if (broken) throw broken; all.forEach(w => w.postMessage(task)); },
     close() { clearInterval(watch); all.forEach(w => w.terminate()); }};
 }
 

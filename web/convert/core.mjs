@@ -1,6 +1,7 @@
 // Shared pieces of the RIGS packer: spatial ordering, splat merging and record encoding.
 // Ports RigsPacker.cs and SplatMerge.cs from the Unity converter so both write the same archives.
 // Float math follows the C# single precision steps with Math.fround where it changes results.
+import {nearest} from './palette.mjs';
 const fr = Math.fround;
 
 // ---- Points: x, y, z as float32 and the source row id, four slots each ----------------------------
@@ -123,16 +124,18 @@ export function records(rows, count, rest, width) {
 //     16     opacity, 0 to 255
 //     17-19  DC colours, 0 to 255
 //     20-    harmonics, 0 to 255
+// Codec "zlib-quant-2" has two planes from 20 instead: the uint16 number of the splat's entry in the palette of
+// the header (palette.mjs). The harmonics range in the page head is then unused.
 // All arithmetic is in doubles on float32 inputs, so every converter writes the same bytes.
-export const COMPACT = 'zlib-quant-1';
+export const COMPACT = 'zlib-quant-1', SHARED = 'zlib-quant-2';
 export const packed = rest => 20 + rest;
 const finite = x => x - x === 0;
 const pick = (x, lo, step, top) => { const t = Math.floor((x - lo) / step + .5); return t >= top ? top : t > 0 ? t : 0; };
 
 // Returns the page bytes and the positions as the player will read them.
-export function quantise(rows, count, rest, width, room = 0) {
+export function quantise(rows, count, rest, width, room = 0, pal = null) {
   const runs = Math.ceil(count / 64), heads = room, page = room + 24 * runs, at = page + 24;
-  const data = new Uint8Array(at + count * packed(rest)), v = new DataView(data.buffer), where = new Float32Array(count * 3);
+  const data = new Uint8Array(at + count * (pal ? 22 : packed(rest))), v = new DataView(data.buffer), where = new Float32Array(count * 3);
   const put = (plane, i, value, bytes) => { for (let b = 0; b < bytes; b++) data[at + (plane + b) * count + i] = (value >>> (8 * b)) & 255; };
   const range = (from, cols, top, slot) => {
     let lo = Infinity, hi = -Infinity;
@@ -142,7 +145,7 @@ export function quantise(rows, count, rest, width, room = 0) {
     v.setFloat32(page + 8 * slot, lo, true); v.setFloat32(page + 8 * slot + 4, step, true);
     return [lo, step];
   };
-  const [sLo, sStep] = range(7, 3, 1023, 0), [cLo, cStep] = range(11, 3, 255, 1), [hLo, hStep] = rest ? range(14, rest, 255, 2) : range(14, 0, 255, 2);
+  const [sLo, sStep] = range(7, 3, 1023, 0), [cLo, cStep] = range(11, 3, 255, 1), [hLo, hStep] = rest && !pal ? range(14, rest, 255, 2) : range(14, 0, 255, 2);
   const q = [0, 0, 0, 0];
   for (let g = 0; g < runs; g++) {
     const from = g * 64, to = Math.min(count, from + 64);
@@ -165,7 +168,8 @@ export function quantise(rows, count, rest, width, room = 0) {
     for (let k = 0; k < 3; k++) put(10 + 2 * k, i, pick(rows[r + 7 + k], sLo, sStep, 1023), 2);
     put(16, i, pick(rows[r + 10], 0, 1 / 255, 255), 1);
     for (let k = 0; k < 3; k++) put(17 + k, i, pick(rows[r + 11 + k], cLo, cStep, 255), 1);
-    for (let k = 0; k < rest; k++) put(20 + k, i, pick(rows[r + 14 + k], hLo, hStep, 255), 1);
+    if (pal) put(20, i, nearest(pal, rows, r + 14), 2);
+    else for (let k = 0; k < rest; k++) put(20 + k, i, pick(rows[r + 14 + k], hLo, hStep, 255), 1);
   }
   return {data, where};
 }
@@ -375,7 +379,7 @@ export function box(rows, count, width) {
 // With "solid" the result also holds level 2 as plain rows of that many columns, for the collider.
 // With "keep" it also holds the records of level 1 before compression, for the preview.
 export async function encodeCell({rows, count, parts, rest, width, solid = 0, keep = false, compact = false}) {
-  const s = stride(rest), page = async (r, k) => compact ? squeeze(quantise(r, k, rest, width).data) : deflate(records(r, k, rest, width), k, s);
+  const s = stride(rest), page = async (r, k) => compact ? squeeze(quantise(r, k, rest, width, 0, shared).data) : deflate(records(r, k, rest, width), k, s);
   const result = {box: box(rows, count, width), pages: [null, null]};
   let less = rows, from = count;
   for (let l = 2; l >= 0; l--) {
@@ -389,8 +393,12 @@ export async function encodeCell({rows, count, parts, rest, width, solid = 0, ke
   return result;
 }
 
-// Worker entry: one message in, one result out.
+// The palette of the conversion in hand. It is sent to every worker once, before the cells.
+let shared = null;
+
+// Worker entry: one message in, one result out. Setting the palette has no result.
 export async function runTask(msg) {
+  if (msg.op === 'palette') { shared = msg.palette; return null; }
   if (msg.op === 'cell') return encodeCell(msg);
   if (msg.op === 'reduce') return {rows: reduce(msg.rows, msg.count, msg.k, msg.width)};
   throw new Error('Unknown task ' + msg.op);

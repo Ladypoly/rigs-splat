@@ -11,7 +11,8 @@ namespace RigsV6.Convert
 {
     public sealed class PackResult
     {
-        public string profile;public int splats,skipped,harmonics,cells;public int[] levels;public long bytes;
+        // palette is the number of shared harmonics entries, or 0 when every splat keeps its own.
+        public string profile;public int splats,skipped,harmonics,cells,palette;public int[] levels;public long bytes;
         // Says when an optional step was left out.
         public string note="";
     }
@@ -25,7 +26,9 @@ namespace RigsV6.Convert
 
         // "threads" limits how many processor threads work at once, and "low" lets other programs go first. Neither changes the result.
         // "compact" writes the smaller pages that RIGS Player 0.1.15 and later read. Without it every player reads the file.
-        public static PackResult Pack(SplatSource src,string dest,float scale,CancellationToken stop,Action<string,float> report,int threads=0,bool low=false,bool compact=true){
+        // "palette" stores harmonics once in a shared table, which needs RIGS Player 0.1.16 and makes scans with
+        // harmonics less than half the size again. It has no effect without compact or without harmonics.
+        public static PackResult Pack(SplatSource src,string dest,float scale,CancellationToken stop,Action<string,float> report,int threads=0,bool low=false,bool compact=true,bool palette=true){
             if(threads<1)threads=Math.Max(1,Environment.ProcessorCount-2);
             if(!(scale>0)||float.IsInfinity(scale))throw new ArgumentException("Scale must be above zero.");
             long size=(long)src.Count*sizeof(Point);
@@ -33,13 +36,28 @@ namespace RigsV6.Convert
             string payload=dest+".pages";
             try{
                 var points=(Point*)memory;
-                int n=Load(src,points,scale,stop,report,threads,low);
+                // Harmonics of evenly spread splats, to build the palette from.
+                int readRest=Math.Min(src.Rest,45),every=Math.Max(1,(src.Count+SplatPalette.Samples-1)/SplatPalette.Samples),slots=(src.Count+every-1)/every;
+                bool wanted=compact&&palette&&readRest>0;
+                var sample=wanted?new float[(long)slots*readRest]:null;var taken=wanted?new bool[slots]:null;
+                int n=Load(src,points,scale,stop,report,threads,low,sample,taken,every);
                 if(n==0)throw new InvalidDataException("No usable splats in this file.");
                 bool spatial=n>=SpatialMinimum;
                 // The spatial player reads second or third degree harmonics only. Lower degrees are padded with zeros.
                 int rest=Math.Min(src.Rest,45);if(spatial&&rest<24)rest=24;
                 var result=new PackResult{splats=n,skipped=src.Count-n,harmonics=rest,profile=spatial?"spatial-gs-1":"static-gs-1"};
-                var work=new Work{src=src,points=points,n=n,rest=rest,scale=scale,stop=stop,report=report,dest=dest,payload=payload,threads=threads,low=low,compact=compact};
+                SplatPalette pal=null;
+                if(compact&&palette&&rest>0){
+                    // Usable samples side by side, padded where the scan has fewer harmonics than the archive.
+                    int rows=0;var from=new float[(long)Math.Max(1,slots)*rest];
+                    if(sample!=null)for(int i=0;i<slots;i++)if(taken[i])Array.Copy(sample,(long)i*readRest,from,(long)rows++*rest,readRest);
+                    if(rows==0)rows=1;
+                    report("Building palette",0);
+                    // A spatial archive stores every splat and about a third more in its coarser levels.
+                    pal=SplatPalette.Train(from,rows,rest,SplatPalette.EntriesFor(spatial?n:Math.Min(n,Second)),f=>report("Building palette",f),stop);
+                    result.palette=pal.count;
+                }
+                var work=new Work{pal=pal,src=src,points=points,n=n,rest=rest,scale=scale,stop=stop,report=report,dest=dest,payload=payload,threads=threads,low=low,compact=compact};
                 if(spatial)work.Spatial(result);else work.Static(result);
                 result.bytes=new FileInfo(dest).Length;
                 return result;
@@ -48,14 +66,19 @@ namespace RigsV6.Convert
                 if(File.Exists(payload))File.Delete(payload);
             }
         }
-        static int Load(SplatSource src,Point* points,float scale,CancellationToken stop,Action<string,float> report,int threads,bool low){
+        static int Load(SplatSource src,Point* points,float scale,CancellationToken stop,Action<string,float> report,int threads,bool low,float[] sample,bool[] taken,int every){
             const int Block=65536;int blocks=(src.Count+Block-1)/Block,done=0;
             var kept=new int[blocks];
             Run(blocks,stop,threads,low,b=>{
                 float* row=stackalloc float[SplatSource.Fixed+72];
                 int from=b*Block,to=Math.Min(src.Count,from+Block),at=from;
                 for(int i=from;i<to;i++){
-                    if(!src.Read(i,row,Math.Min(src.Rest,45)))continue;
+                    int rest=Math.Min(src.Rest,45);
+                    if(!src.Read(i,row,rest))continue;
+                    if(sample!=null&&i%every==0){
+                        for(int k=0;k<rest;k++)sample[(long)(i/every)*rest+k]=row[SplatSource.Fixed+k];
+                        taken[i/every]=true;
+                    }
                     points[at++]=new Point{x=row[0]*scale,y=row[1]*scale,z=row[2]*scale,id=i};
                 }
                 kept[b]=at-from;
@@ -184,12 +207,13 @@ namespace RigsV6.Convert
         //     17-19  DC colours, 0 to 255
         //     20-    harmonics, 0 to 255
         // All arithmetic is in doubles on float inputs, so every converter writes the same bytes.
-        internal const string Compact="zlib-quant-1";
+        // With a palette the codec is "zlib-quant-2": two planes from 20 hold the uint16 number of the splat's entry.
+        internal const string Compact="zlib-quant-1",Shared="zlib-quant-2";
         static int Pick(double x,double lo,double step,int top){double t=Math.Floor((x-lo)/step+.5);return t>=top?top:t>0?(int)t:0;}
         // "where" receives the positions as the player will read them, three per splat.
-        internal static byte[] Quantise(float[] rows,int count,int rest,int width,int room=0,float[] where=null){
+        internal static byte[] Quantise(float[] rows,int count,int rest,int width,int room=0,float[] where=null,SplatPalette pal=null){
             int runs=(count+63)/64,page=room+24*runs,at=page+24;
-            var data=new byte[at+count*(20+rest)];
+            var data=new byte[at+count*(pal!=null?22:20+rest)];
             void Put(int plane,int i,uint value,int bytes){for(int b=0;b<bytes;b++)data[at+(plane+b)*count+i]=(byte)(value>>(8*b));}
             void Float(int offset,float value)=>Buffer.BlockCopy(BitConverter.GetBytes(value),0,data,offset,4);
             (float lo,float step) Range(int from,int cols,int top,int slot){
@@ -204,7 +228,7 @@ namespace RigsV6.Convert
                 Float(page+8*slot,lo);Float(page+8*slot+4,step);
                 return (lo,step);
             }
-            var (sLo,sStep)=Range(7,3,1023,0);var (cLo,cStep)=Range(11,3,255,1);var (hLo,hStep)=Range(14,rest,255,2);
+            var (sLo,sStep)=Range(7,3,1023,0);var (cLo,cStep)=Range(11,3,255,1);var (hLo,hStep)=Range(14,pal!=null?0:rest,255,2);
             for(int g=0;g<runs;g++){
                 int from=g*64,to=Math.Min(count,from+64);
                 for(int d=0;d<3;d++){
@@ -230,7 +254,8 @@ namespace RigsV6.Convert
                 for(int k=0;k<3;k++)Put(10+2*k,i,(uint)Pick(rows[r+7+k],sLo,sStep,1023),2);
                 Put(16,i,(uint)Pick(rows[r+10],0,1.0/255,255),1);
                 for(int k=0;k<3;k++)Put(17+k,i,(uint)Pick(rows[r+11+k],cLo,cStep,255),1);
-                for(int k=0;k<rest;k++)Put(20+k,i,(uint)Pick(rows[r+14+k],hLo,hStep,255),1);
+                if(pal!=null){int entry;fixed(float* p=&rows[r+14])entry=pal.Nearest(p);Put(20,i,(uint)entry,2);}
+                else for(int k=0;k<rest;k++)Put(20+k,i,(uint)Pick(rows[r+14+k],hLo,hStep,255),1);
             }
             return data;
         }
@@ -246,7 +271,7 @@ namespace RigsV6.Convert
             }
             return Zip(planes);
         }
-        static byte[] Zip(byte[] planes){
+        internal static byte[] Zip(byte[] planes){
             uint a=1,b=0;
             for(int i=0;i<planes.Length;){
                 int end=Math.Min(planes.Length,i+3800);
@@ -268,7 +293,9 @@ namespace RigsV6.Convert
         sealed class Work
         {
             internal SplatSource src;internal Point* points;internal int n,rest,threads;internal bool low;internal float scale;
-            internal CancellationToken stop;internal Action<string,float> report;internal string dest,payload;internal bool compact;
+            internal CancellationToken stop;internal Action<string,float> report;internal string dest,payload;internal bool compact;internal SplatPalette pal;
+            string Codec=>!compact?"zlib-planes":pal!=null?Shared:Compact;
+            string Entry=>pal?.Field(Zip)??"";
             float shift;
             int Width=>SplatSource.Fixed+rest;
 
@@ -287,7 +314,7 @@ namespace RigsV6.Convert
                 fixed(float* p=rows)fixed(byte* q=o)for(int i=0;i<count;i++)Write(p+(long)i*Width,rest,q+i*s);
                 return o;
             }
-            byte[] Page(float[] rows,int count)=>compact?Zip(Quantise(rows,count,rest,Width)):Deflate(Records(rows,count),count,Stride(rest));
+            byte[] Page(float[] rows,int count)=>compact?Zip(Quantise(rows,count,rest,Width,0,null,pal)):Deflate(Records(rows,count),count,Stride(rest));
             float[] Reduce(float[] rows,int count,int k)=>k==count?rows:SplatMerge.Reduce(rows,count,k,Width);
             (float[] center,float radius) Extent(){
                 int step=Math.Max(1,n/1000000),count=(n+step-1)/step;
@@ -353,7 +380,7 @@ namespace RigsV6.Convert
                     var lead=new byte[32*((k+63)/64)];
                     // Compact pages store positions as numbers. The boxes must hold the positions the player reads back.
                     var where=compact?new float[k*3]:null;
-                    var tight=compact?Quantise(rows,k,rest,Width,lead.Length,where):null;
+                    var tight=compact?Quantise(rows,k,rest,Width,lead.Length,where,pal):null;
                     var rec=compact?new byte[1]:Records(rows,k);
                     fixed(byte* q=rec,l=lead)fixed(float* seen=where)for(int g=0;g<k;g+=64){
                         float* box=(float*)(l+g/64*32);
@@ -369,7 +396,7 @@ namespace RigsV6.Convert
                     else blocks[t]=Deflate(rec,k,s,lead);
                 });
                 stop.ThrowIfCancellationRequested();
-                Save(Start("static-gs-1",center,radius)+$"\"counts\":[{List(counts)}],\"sizes\":[{List(Array.ConvertAll(blocks,b=>b.Length))}],\"space\":\"PLY\",\"codec\":\"{(compact?Compact:"zlib-planes")}\"}}",blocks,null);
+                Save(Start("static-gs-1",center,radius)+Entry+$"\"counts\":[{List(counts)}],\"sizes\":[{List(Array.ConvertAll(blocks,b=>b.Length))}],\"space\":\"PLY\",\"codec\":\"{Codec}\"}}",blocks,null);
                 result.levels=counts.ToArray();result.levels=result.levels.Length==2?new[]{Base,counts[0]}:result.levels;
             }
 
@@ -425,15 +452,15 @@ namespace RigsV6.Convert
                 foreach(var c in coarse){Buffer.BlockCopy(c,0,all,at,c.Length);at+=c.Length;}
                 if(at!=all.Length)throw new InvalidDataException("Coarse level count");
                 byte[] head;
-                if(compact){var first=new float[Base*Width];Buffer.BlockCopy(all,0,first,0,all.Length);head=Zip(Quantise(first,Base,rest,Width));}
+                if(compact){var first=new float[Base*Width];Buffer.BlockCopy(all,0,first,0,all.Length);head=Zip(Quantise(first,Base,rest,Width,0,null,pal));}
                 else head=Deflate(all,Base,s);
                 var counts=new int[4*cells];
                 for(int l=0;l<4;l++)for(int i=0;i<cells;i++)counts[l*cells+i]=Part(l,i);
-                var json=new StringBuilder(Start("spatial-gs-1",center,radius));
+                var json=new StringBuilder(Start("spatial-gs-1",center,radius)).Append(Entry);
                 json.Append("\"sizes\":[").Append(head.Length);
                 foreach(var level in sizes)json.Append(',').Append(List(level));
                 json.Append("],\"counts\":[").Append(List(counts)).Append("],\"cells\":").Append(cells)
-                    .Append(",\"boxes\":[").Append(string.Join(",",boxes)).Append("],\"space\":\"PLY\",\"codec\":\"").Append(compact?Compact:"zlib-planes").Append("\"}");
+                    .Append(",\"boxes\":[").Append(string.Join(",",boxes)).Append("],\"space\":\"PLY\",\"codec\":\"").Append(Codec).Append("\"}");
                 IEnumerable<byte[]> Blocks(){yield return head;foreach(var level in kept)foreach(var b in level)yield return b;}
                 Save(json.ToString(),Blocks(),payload);
                 result.levels=totals;result.cells=cells;

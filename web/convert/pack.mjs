@@ -3,23 +3,27 @@
 // fixed tiers the player expects.
 //
 // convert({source, scale, sink, temp, pool, report, signal})
+//   pool also has tell(task), which gives a task without a result to every worker
 //   source  SplatSource from openSource()
 //   sink    {write(Uint8Array), close()} for the archive
 //   temp    {write(Uint8Array), chunks() async iterator, dispose()} for finest pages until the directory is known
-//   pool    {run(task, transfer) => Promise, size}
+//   pool    {run(task, transfer) => Promise, tell(task) => Promise, size}
 //   report  (stage, fraction) => void
 //   collider  {triangles, area} adds one collision mesh to the header, area 0 picks the part of the scan to cover
 //   compact   false writes the larger pages that players before 0.1.15 read
+//   palette   false keeps the harmonics of every splat (players from 0.1.15). The default stores them once in a
+//             shared palette, which needs player 0.1.16 and makes scans with harmonics less than half the size
 //   preview   true also returns the records of the 200,000 splat level (or of all splats, if fewer) for preview.mjs
 import {FIXED, InputError} from './source.mjs';
-import {Points, percentile, split, order, records, deflate, crc32, real, stride, quantise, squeeze, COMPACT} from './core.mjs';
+import {Points, percentile, split, order, records, deflate, crc32, real, stride, quantise, squeeze, COMPACT, SHARED} from './core.mjs';
+import {train, field, entriesFor, SAMPLES} from './palette.mjs';
 import {buildCollider, encodeCollider, COLUMNS} from './collider.mjs';
 
 export const SPATIAL_MINIMUM = 750000;
 const BASE = 50000, SECOND = 200000, CHUNK = 65536;
 const fr = Math.fround;
 
-export async function convert({source: src, scale = 1, sink, temp, pool, report = () => {}, signal, memory = 512 << 20, collider = null, preview = false, compact = true}) {
+export async function convert({source: src, scale = 1, sink, temp, pool, report = () => {}, signal, memory = 512 << 20, collider = null, preview = false, compact = true, palette = true}) {
   if (!(scale > 0) || !Number.isFinite(scale)) throw new InputError('Scale must be above zero.');
   scale = fr(scale);
   const stop = () => { if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError'); };
@@ -27,11 +31,15 @@ export async function convert({source: src, scale = 1, sink, temp, pool, report 
 
   // Positions of every usable splat, in file order.
   let P = new Points(src.count), n = 0;
+  // Harmonics of evenly spread splats, to build the palette from.
+  const every = Math.max(1, Math.ceil(src.count / SAMPLES)), wanted = compact && palette && readRest > 0;
+  const sample = wanted ? new Float32Array(Math.ceil(src.count / every) * readRest) : null; let sampled = 0;
   for (let from = 0; from < src.count; from += CHUNK) {
     stop();
     const c = await src.chunk(from, Math.min(CHUNK, src.count - from));
     for (let i = from; i < from + c.count; i++) {
       if (!src.decode(c, i, row, readRest)) continue;
+      if (sample && i % every === 0) { for (let k = 0; k < readRest; k++) sample[sampled * readRest + k] = row[FIXED + k]; sampled++; }
       const a = n++ * 4;
       P.f[a] = fr(row[0] * scale); P.f[a + 1] = fr(row[1] * scale); P.f[a + 2] = fr(row[2] * scale); P.i[a + 3] = i;
     }
@@ -44,8 +52,20 @@ export async function convert({source: src, scale = 1, sink, temp, pool, report 
   // The spatial player reads second or third degree harmonics only. Lower degrees are padded with zeros.
   let rest = Math.min(src.Rest, 45); if (spatial && rest < 24) rest = 24;
   const width = FIXED + rest, shift = fr(Math.log(scale));
-  const job = {src, P, n, rest, width, shift, scale, sink, temp, pool, report, stop, memory, collider, preview, compact};
-  const result = {profile: spatial ? 'spatial-gs-1' : 'static-gs-1', splats: n, skipped: src.count - n, harmonics: rest, compact};
+  let pal = null, entry = '';
+  if (compact && palette && rest > 0) {
+    // A spatial archive stores every splat and about a third more in its coarser levels.
+    const stored = spatial ? n : Math.min(n, SECOND);
+    let from = sample ?? new Float32Array(rest), rows = sample ? sampled : 1;
+    if (readRest < rest) { const wide = new Float32Array(rows * rest); for (let i = 0; i < rows; i++) for (let k = 0; k < readRest; k++) wide[i * rest + k] = from[i * readRest + k]; from = wide; }
+    report('Building palette', 0);
+    pal = train(from, rows, rest, entriesFor(stored), f => { stop(); report('Building palette', f); });
+    entry = await field(pal, squeeze);
+    await pool.tell({op: 'palette', palette: pal});
+  }
+  const codec = !compact ? 'zlib-planes' : pal ? SHARED : COMPACT;
+  const job = {src, P, n, rest, width, shift, scale, sink, temp, pool, report, stop, memory, collider, preview, compact, pal, entry, codec};
+  const result = {profile: spatial ? 'spatial-gs-1' : 'static-gs-1', splats: n, skipped: src.count - n, harmonics: rest, compact, palette: pal ? pal.count : 0};
   Object.assign(result, spatial ? await spatialArchive(job) : await staticArchive(job));
   return result;
 }
@@ -153,7 +173,7 @@ async function staticArchive(job) {
   for (let t = 0; t < counts.length; t++) {
     const k = counts[t], rows = tiers[t], groups = Math.ceil(k / 64);
     // Compact pages store positions as numbers. The boxes must hold the positions the player reads back.
-    const tight = job.compact ? quantise(rows, k, rest, width, 32 * groups) : null, rec = tight && !(t === 0 && job.preview) ? null : records(rows, k, rest, width);
+    const tight = job.compact ? quantise(rows, k, rest, width, 32 * groups, job.pal) : null, rec = tight && !(t === 0 && job.preview) ? null : records(rows, k, rest, width);
     const lead = new Uint8Array(32 * groups), box = new Float32Array(lead.buffer), r = rec && new DataView(rec.buffer);
     for (let g = 0; g < k; g += 64) {
       const b = g / 64 * 8;
@@ -173,7 +193,7 @@ async function staticArchive(job) {
   }
   const [field, made] = await collision(job, all, n, width);
   stop();
-  await save(sink, start('static-gs-1', n, rest, center, radius) + field + `"counts":[${counts}],"sizes":[${blocks.map(b => b.length)}],"space":"PLY","codec":"${job.compact ? COMPACT : 'zlib-planes'}"}`, blocks, null, report, stop);
+  await save(sink, start('static-gs-1', n, rest, center, radius) + field + job.entry + `"counts":[${counts}],"sizes":[${blocks.map(b => b.length)}],"space":"PLY","codec":"${job.codec}"}`, blocks, null, report, stop);
   return {levels: counts.length === 2 ? [BASE, counts[0]] : counts, cells: 0, collider: made, preview: shown};
 }
 
@@ -228,10 +248,10 @@ async function spatialArchive(job) {
   const all = new Uint8Array(BASE * (job.compact ? width * 4 : s));
   let at = 0; for (const c of coarse) { all.set(c, at); at += c.length; }
   if (at !== all.length) throw new InputError('Coarse level count');
-  const head = job.compact ? await squeeze(quantise(new Float32Array(all.buffer), BASE, rest, width).data) : await deflate(all, BASE, s);
+  const head = job.compact ? await squeeze(quantise(new Float32Array(all.buffer), BASE, rest, width, 0, job.pal).data) : await deflate(all, BASE, s);
   const counts = []; for (let l = 0; l < 4; l++) for (let i = 0; i < cells; i++) counts.push(part(l, i));
   const sizes = [head.length, ...kept[0].map(b => b.length), ...kept[1].map(b => b.length), ...fineSizes];
-  const json = start('spatial-gs-1', n, rest, center, radius) + field + `"sizes":[${sizes}],"counts":[${counts}],"cells":${cells},"boxes":[${boxes.join(',')}],"space":"PLY","codec":"${job.compact ? COMPACT : 'zlib-planes'}"}`;
+  const json = start('spatial-gs-1', n, rest, center, radius) + field + job.entry + `"sizes":[${sizes}],"counts":[${counts}],"cells":${cells},"boxes":[${boxes.join(',')}],"space":"PLY","codec":"${job.codec}"}`;
   await save(sink, json, [head, ...kept[0], ...kept[1]], temp, report, stop);
   return {levels: totals, cells, collider: made, preview: shown && {rec: shown, count: SECOND, stride: s, center, radius}};
 }

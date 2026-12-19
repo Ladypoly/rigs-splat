@@ -22,6 +22,13 @@ namespace RigsV6
             public float[] low,step;
             public string vertices,triangles;
         }
+        // Harmonics that the splats of a "zlib-quant-2" archive share. RigsQuant describes the layout.
+        [Serializable] public sealed class Palette
+        {
+            public int count;
+            public float[] low,step;
+            public string data;
+        }
         [Serializable] public sealed class Header
         {
             public string profile,codec,space;
@@ -34,6 +41,9 @@ namespace RigsV6
             public int[] tiers, sizes, layers, keyframes, atlas;
             public Tree hierarchy;
             public Collision collider;
+            public Palette palette;
+            [NonSerialized] internal uint[] shared;
+            [NonSerialized] internal int entries;
         }
         public Header info;
         public bool dense;
@@ -172,6 +182,7 @@ namespace RigsV6
             Check(h.frames==1&&h.fps==1&&h.space=="PLY"&&RigsQuant.Known(h.codec)&&
                 (h.rest==0||h.rest==9||h.rest==24||h.rest==45)&&h.radius>0&&float.IsFinite(h.radius));
             Check(h.center!=null&&h.center.Length==3&&Array.TrueForAll(h.center,float.IsFinite));
+            RigsQuant.Prepare(h);
             int tier=quality?0:h.counts.Length-1,total=start;
             for(int j=0;j<h.sizes.Length;j++){
                 Check((j==0||h.counts[j]==50000)&&h.sizes[j]>=6&&h.sizes[j]<=26000000&&h.sizes[j]<=length-total);
@@ -182,7 +193,7 @@ namespace RigsV6
             int size=h.sizes[tier],offset=start+(tier==0?0:h.sizes[0]);
             var data=local??source.Read(offset,size);
             if(local==null)offset=0;
-            var raw=Inflate(data,offset,size,groups*32+(h.codec==RigsQuant.Codec?RigsQuant.Length(n,h.rest):n*stride));
+            var raw=Inflate(data,offset,size,groups*32+(RigsQuant.Compact(h.codec)?RigsQuant.Length(h,n):n*stride));
             return UnpackStatic(h,quality,groups,n,stride,raw);
         }
         internal static byte[] Inflate(byte[] data,int offset,int size,int length){
@@ -209,7 +220,7 @@ namespace RigsV6
                 bounds[i][k]=value;
             }
             var records=new uint[n*(stride/4)];
-            if(h.codec==RigsQuant.Codec)RigsQuant.Unpack(raw,groups*32,n,h.rest,records);
+            if(RigsQuant.Compact(h.codec))RigsQuant.Unpack(raw,groups*32,n,h.rest,records,h.shared,h.entries);
             else for(int j=0,at=groups*32;j<stride;j++)for(int i=0;i<n;i++)
                 records[i*(stride/4)+(j>>2)]|=(uint)raw[at++]<<((j&3)*8);
             SplatLevels levels=null;

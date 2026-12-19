@@ -20,10 +20,11 @@ namespace RigsV6.Tests
             }
         }
         // Compact pages hold the same splats with fewer bits. Every value must come back close to the original.
-        [TestCase(5000,0)] [TestCase(50001,9)] [TestCase(70000,24)] [TestCase(60000,45)]
-        public void CompactPagesKeepTheSplats(int source,int rest){
+        [TestCase(5000,0,false)] [TestCase(50001,9,false)] [TestCase(70000,24,false)] [TestCase(60000,45,false)]
+        [TestCase(5000,9,true)] [TestCase(70000,24,true)] [TestCase(60000,45,true)]
+        public void CompactPagesKeepTheSplats(int source,int rest,bool shared){
             var plain=Read(TestArchives.Static(source,rest,varied:true)).records;
-            var compact=Read(TestArchives.Static(source,rest,compact:true,varied:true)).records;
+            var compact=Read(TestArchives.Static(source,rest,compact:true,varied:true,shared:shared)).records;
             Assert.AreEqual(plain.Length,compact.Length);
             int words=9+(rest+1)/2;
             float F(uint[] r,int at)=>BitConverter.Int32BitsToSingle(unchecked((int)r[at]));
@@ -44,14 +45,31 @@ namespace RigsV6.Tests
             }
             Assert.Less(worstTurn,.3);
         }
-        [Test] public void CompactSpatialScansOpen(){
-            var plain=Read(TestArchives.SharedSpatial);var compact=Read(TestArchives.Spatial(true));
+        [TestCase(false)] [TestCase(true)] public void CompactSpatialScansOpen(bool shared){
+            var plain=Read(TestArchives.SharedSpatial);var compact=Read(TestArchives.Spatial(true,shared));
             Assert.IsNotNull(compact.spatial);Assert.AreEqual(plain.records.Length,compact.records.Length);
             for(int i=0;i<50000;i++)for(int k=0;k<3;k++)
                 Assert.AreEqual(BitConverter.Int32BitsToSingle(unchecked((int)plain.records[i*21+k])),BitConverter.Int32BitsToSingle(unchecked((int)compact.records[i*21+k])),2e-4f);
             // The checksum of the first page.
-            var copy=TestArchives.Spatial(true);copy[Payload(copy)+compact.info.sizes[0]-1]^=1;
+            var copy=TestArchives.Spatial(true,shared);copy[Payload(copy)+compact.info.sizes[0]-1]^=1;
             Assert.Throws<InvalidDataException>(()=>Read(copy));
+        }
+        // A palette archive without its palette, or with a splat that names an entry past the end, is refused.
+        [Test] public void BrokenPalettesAreRefused(){
+            string Text(byte[] file)=>System.Text.Encoding.UTF8.GetString(file,12,BitConverter.ToInt32(file,4));
+            byte[] With(byte[] file,Func<string,string> change){
+                var meta=System.Text.Encoding.UTF8.GetBytes(change(Text(file)));int old=BitConverter.ToInt32(file,4);
+                var made=new byte[12+meta.Length+file.Length-12-old];
+                Buffer.BlockCopy(file,0,made,0,4);Buffer.BlockCopy(BitConverter.GetBytes(meta.Length),0,made,4,4);
+                Buffer.BlockCopy(BitConverter.GetBytes(TestArchives.Crc(meta)),0,made,8,4);
+                Buffer.BlockCopy(meta,0,made,12,meta.Length);Buffer.BlockCopy(file,12+old,made,12+meta.Length,file.Length-12-old);
+                return made;
+            }
+            var good=TestArchives.Static(5000,9,varied:true,shared:true);
+            Assert.DoesNotThrow(()=>Read(With(good,t=>t)));
+            Assert.Throws<InvalidDataException>(()=>Read(With(good,t=>t.Replace("\"count\":1000","\"count\":999"))));
+            Assert.Throws<InvalidDataException>(()=>Read(With(good,t=>t.Replace("\"data\":\"","\"data\":\"!"))));
+            Assert.Throws<InvalidDataException>(()=>Read(With(TestArchives.Static(5000,9,compact:true,varied:true),t=>t.Replace("zlib-quant-1","zlib-quant-2"))));
         }
         [Test] public void ProfilesAreRecognised(){
             Assert.IsNotNull(Read(TestArchives.SharedSpatial).spatial);
