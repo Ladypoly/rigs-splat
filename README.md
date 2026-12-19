@@ -25,7 +25,7 @@ The Unity parts need **Unity 6000.3**. The player also needs **URP 17.3**.
 ## Convert in the browser
 
 1. Open **https://rigs-convert.bonto.page** in Chrome or Edge.
-2. Drop a PLY, SPLAT, SPZ, SOG, KSPLAT or compressed PLY file on the page.
+2. Drop a PLY, SPLAT, SPZ, SOG, KSPLAT or compressed PLY file on the page. The zip that [SuperSplat](https://superspl.at) offers as a download works as it is.
 3. For a scan people can walk on, tick **Make collider**. [What it does](web/convert/README.md#collider)
 4. Press **Convert** and choose where to save the `.rigs` file.
 
@@ -50,7 +50,7 @@ With the RIGS Player installed too, **Preview** shows a finished still scan. Dra
 
 <img src="docs/images/converter-preview.webp" width="360" alt="Turning the preview of the church scan in the converter window">
 
-- PLY and SPLAT need nothing else. SPZ, SOG, KSPLAT and compressed PLY need Node.js 20 or newer on your PC. The packed `.tgz` version of the plugin contains it.
+- PLY and SPLAT need nothing else. SPZ, SOG, KSPLAT, compressed PLY and zips from SuperSplat need Node.js 20 or newer on your PC. The packed `.tgz` version of the plugin contains it.
 - The window also lists MINT files and a **Sharpen** option. Both depend on separate tools that are not included here, and the Sharpen tool is for non-commercial research only. [Details](packages/RigsConverter/README.md#use).
 - Archives can be several gigabytes. Keep `Assets/RIGS` out of Git.
 

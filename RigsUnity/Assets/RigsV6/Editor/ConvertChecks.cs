@@ -99,6 +99,19 @@ namespace RigsV6.Editor
             Fails("missing",Path.Combine(dir,"none.ply"),target);
             string self=Make("self.ply",100,0);Fails("wrong output name",self,self);
             Fails("all broken",Make("broken.ply",100,0,100),target);
+            // A zip is unpacked first. It may hold one splat file, in any folder.
+            string Zip(string name,params (string entry,string file)[] items){
+                string path=Path.Combine(dir,name);
+                using var z=System.IO.Compression.ZipFile.Open(path,System.IO.Compression.ZipArchiveMode.Create);
+                foreach(var (entry,file) in items)System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(z,file,entry);
+                return path;
+            }
+            string small=Path.Combine(dir,"tiny.ply"),zipped=Path.Combine(dir,"zipped.rigs");
+            Require(Go(Zip("one.zip",("scan/tiny.ply",small),("scan/license.txt",mesh)),zipped).Error==null&&RigsClip.Decode(File.ReadAllBytes(zipped),true).info.count==10,"zip");
+            Fails("zip with two scans",Zip("two.zip",("a.ply",small),("b.ply",self)),target);
+            Fails("zip without a scan",Zip("none.zip",("readme.txt",mesh)),target);
+            Fails("zip with a path outside",Zip("slip.zip",("../out.ply",small)),target);
+            Require(Directory.GetFiles(dir,"out.ply",SearchOption.AllDirectories).Length==0,"a zip wrote outside its folder");
             var big=Converter.Start(new Options{source=Path.Combine(dir,"large.ply"),output=target});
             while(big.Progress==0&&!big.Done)System.Threading.Thread.Sleep(1);
             big.Cancel();try{big.Task.Wait();}catch(AggregateException){}

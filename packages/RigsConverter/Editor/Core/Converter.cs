@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -13,7 +15,7 @@ namespace RigsV6.Convert
     {
         public string source,output;
         // External tools. ConvertWindow.FindTools fills these in. PLY and SPLAT need none of them.
-        // Node.js and SplatTransform's cli.mjs read SPZ, SOG, KSPLAT and compressed PLY.
+        // Node.js and SplatTransform's cli.mjs read SPZ, SOG, KSPLAT, compressed PLY and what a zip holds.
         public string node="",reader="";
         // Folder with convert_mint.py and refine_any.py, and the folder that holds the mintfmt package.
         public string scripts="",mintfmt="";
@@ -30,7 +32,42 @@ namespace RigsV6.Convert
     // One conversion on a worker thread. The window polls Stage, Progress and Log.
     public sealed class Converter
     {
-        public static readonly string[] Extensions={"ply","splat","spz","sog","ksplat","mint"};
+        public static readonly string[] Extensions={"ply","splat","spz","sog","ksplat","mint","zip"};
+        // Unbundled SOG, and the streamed SOG that SuperSplat offers as a zip download.
+        static readonly string[] Json={"lod-meta.json","meta.json"};
+        static bool Named(string path,string name)=>string.Equals(Path.GetFileName(path),name,StringComparison.OrdinalIgnoreCase);
+        static bool IsJson(string path)=>Array.Exists(Json,n=>Named(path,n));
+        public static bool Accepts(string path)=>IsJson(path)||Array.IndexOf(Extensions,Path.GetExtension(path).TrimStart('.').ToLowerInvariant())>=0;
+        // Unpacks a zip and returns the one splat file in it: lod-meta.json first, then meta.json, then any other.
+        string Unzip(string zip,string folder){
+            string root=Path.GetFullPath(folder)+Path.DirectorySeparatorChar;
+            var files=new List<string>();
+            long total=0;
+            using(var z=ZipFile.OpenRead(zip)){
+                foreach(var e in z.Entries){
+                    stop.Token.ThrowIfCancellationRequested();
+                    if(e.FullName.EndsWith("/")||e.FullName.EndsWith("\\"))continue;
+                    string to=Path.GetFullPath(Path.Combine(root,e.FullName));
+                    if(!to.StartsWith(root,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Unsafe path in the zip: "+e.FullName);
+                    if((total+=e.Length)>64L<<30)throw new InvalidDataException("The zip is too large.");
+                    Directory.CreateDirectory(Path.GetDirectoryName(to));
+                    e.ExtractToFile(to,true);files.Add(to);
+                }
+            }
+            int Depth(string p)=>p.Substring(root.Length).Split(Path.DirectorySeparatorChar).Length;
+            var picks=new Func<string,bool>[]{p=>Named(p,"lod-meta.json"),p=>Named(p,"meta.json"),
+                p=>{string x=Path.GetExtension(p).TrimStart('.').ToLowerInvariant();return x!="zip"&&x!="mint"&&Array.IndexOf(Extensions,x)>=0;}};
+            foreach(var pick in picks){
+                var found=files.FindAll(p=>pick(p));
+                if(found.Count==0)continue;
+                // Chunks of a streamed SOG each have a meta.json of their own, one folder down.
+                int least=found.Min(Depth);
+                var top=found.FindAll(p=>Depth(p)==least);
+                if(top.Count!=1)throw new InvalidDataException("The zip holds more than one splat file: "+string.Join(", ",top.Take(4).Select(Path.GetFileName)));
+                return top[0];
+            }
+            throw new InvalidDataException("No splat file in this zip.");
+        }
         readonly CancellationTokenSource stop=new CancellationTokenSource();
         readonly Stopwatch clock=Stopwatch.StartNew();
         public readonly ConcurrentQueue<string> Log=new ConcurrentQueue<string>();
@@ -65,6 +102,7 @@ namespace RigsV6.Convert
         public static bool NeedsReader(string path){
             string ext=Path.GetExtension(path).ToLowerInvariant();
             if(ext==".mint")return false;
+            if(ext==".zip"||IsJson(path))return true;
             using var s=SplatSource.Open(path);return s==null;
         }
         void Run(){
@@ -79,7 +117,7 @@ namespace RigsV6.Convert
             if(!output.EndsWith(".rigs",StringComparison.OrdinalIgnoreCase))throw new ArgumentException("The output name must end in .rigs");
             if(string.Equals(source,output,StringComparison.OrdinalIgnoreCase))throw new ArgumentException("Choose an output different from the source.");
             string ext=Path.GetExtension(source).ToLowerInvariant();
-            if(Array.IndexOf(Extensions,ext.TrimStart('.'))<0)throw new NotSupportedException("Unsupported file type "+ext);
+            if(!Accepts(source))throw new NotSupportedException("Unsupported file type "+ext);
             string folder=Path.GetDirectoryName(output);Directory.CreateDirectory(folder);
             // Work in a private folder beside the output, so a failure never touches an earlier conversion.
             string work=Path.Combine(folder,".convert-"+Guid.NewGuid().ToString("N").Substring(0,8));
@@ -104,13 +142,20 @@ namespace RigsV6.Convert
             }
         }
         void Splats(string source,string made,string work){
-            var src=SplatSource.Open(source);
+            if(Path.GetExtension(source).ToLowerInvariant()==".zip"){
+                Report("Unpacking ZIP",0);
+                source=Unzip(source,Path.Combine(work,"zip"));
+                Say("Found "+Path.GetFileName(source)+" in the zip");
+            }
+            var src=IsJson(source)?null:SplatSource.Open(source);
             try{
                 if(src==null){
                     if(string.IsNullOrEmpty(options.node)||!File.Exists(options.reader))throw new FileNotFoundException(NoNode);
-                    Report("Reading "+Path.GetExtension(source).TrimStart('.').ToUpperInvariant(),0);
+                    Report("Reading "+(IsJson(source)?"SOG":Path.GetExtension(source).TrimStart('.').ToUpperInvariant()),0);
                     string plain=Path.Combine(work,"source.ply");
-                    Process(options.node,$"\"{options.reader}\" -q -w \"{source}\" \"{plain}\"",work,null);
+                    // A streamed SOG holds the scene several times. Level 0 is the full one.
+                    string level=Named(source,"lod-meta.json")?"-L 0 ":"";
+                    Process(options.node,$"\"{options.reader}\" -q -w {level}\"{source}\" \"{plain}\"",work,null);
                     src=SplatSource.Open(plain)??throw new InvalidDataException("The reader returned an unexpected layout.");
                 }
                 Space(made,src);

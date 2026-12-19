@@ -16,6 +16,7 @@ Then open http://localhost:8000 in Chrome or Edge, drop a file and press **Conve
 | --- | --- |
 | Gaussian PLY (float or double fields, SH degree 0–4), SPLAT | Read in chunks directly from the file |
 | SPZ, SOG, KSPLAT, compressed PLY | Decoded by PlayCanvas SplatTransform 3.13.1 (`vendor/formats.mjs`) into a PLY in memory first |
+| Zip with one splat file in it, such as a download from SuperSplat (streamed SOG with `lod-meta.json`) | Read in memory by SplatTransform. Of a streamed SOG the full level is used |
 | MINT | Not supported. The MINT reader has no licence and stays out of this page. |
 
 Scans from 750,000 splats become `spatial-gs-1` archives with every splat in the finest level. Smaller scans become `static-gs-1` with the 200,000 and 50,000 splat tiers. Sharpening is not available in the browser.

@@ -72,12 +72,12 @@ namespace RigsV6.Convert
             }
             Save();
         }
-        static bool Supported(string path)=>Array.IndexOf(Converter.Extensions,Path.GetExtension(path).TrimStart('.').ToLowerInvariant())>=0;
+        static bool Supported(string path)=>Converter.Accepts(path);
         static void Check(Item i){
             i.state=State.Waiting;i.note=i.detail="";
             try{
                 if(!File.Exists(i.source))Fail(i,"File not found.");
-                else if(!Supported(i.source))Fail(i,i.source.EndsWith(".psht",StringComparison.OrdinalIgnoreCase)?"Export the Postshot project to PLY or SPZ first.":"Not a splat file. Use PLY, SPLAT, SPZ, SOG, KSPLAT or MINT.");
+                else if(!Supported(i.source))Fail(i,i.source.EndsWith(".psht",StringComparison.OrdinalIgnoreCase)?"Export the Postshot project to PLY or SPZ first.":"Not a splat file. Use PLY, SPLAT, SPZ, SOG, KSPLAT, MINT or a zip from SuperSplat.");
                 else if(i.Mint){if(Tools.Get(Tools.Mintfmt)=="")Fail(i,Converter.NoMintfmt);else if(Tools.Get(Tools.MintPython)=="")Fail(i,Converter.NoMintPython);}
                 else if(Converter.NeedsReader(i.source)&&Tools.Get(Tools.Node)=="")Fail(i,Converter.NoNode);
             }catch(Exception e){Fail(i,e.Message);}
@@ -87,6 +87,8 @@ namespace RigsV6.Convert
         // A second conversion of the same file gets a number, so nothing is ever replaced.
         static string FreeName(string source){
             string name=Path.GetFileNameWithoutExtension(source);
+            // lod-meta.json and meta.json say nothing. Their folder has the name of the scan.
+            if(source.EndsWith("meta.json",StringComparison.OrdinalIgnoreCase))name=Path.GetFileName(Path.GetDirectoryName(Path.GetFullPath(source)));
             if(name.EndsWith(".compressed",StringComparison.OrdinalIgnoreCase))name=name.Substring(0,name.Length-11);
             string path=Path.Combine(Project,OutputFolder,name+".rigs");
             for(int n=2;File.Exists(path);n++)path=Path.Combine(Project,OutputFolder,name+" "+n+".rigs");
@@ -166,7 +168,7 @@ namespace RigsV6.Convert
 
             drop=new Button(Browse);drop.AddToClassList("drop");drop.generateVisualContent+=Dashes;page.Add(drop);
             dropTitle=Text(drop,"","droptitle");
-            Text(drop,"PLY, SPLAT, SPZ, SOG, KSPLAT or MINT. Folders work too.","small");
+            Text(drop,"PLY, SPLAT, SPZ, SOG, KSPLAT, MINT or a zip from SuperSplat. Folders work too.","small");
             rows=Box(page,"rows");
             foot=Box(page,"foot");count=Text(foot,"","small","grow");
             waiting=Pill(foot,"Remove waiting",()=>{queue.RemoveAll(i=>i.state==State.Waiting);Save();},"quiet");

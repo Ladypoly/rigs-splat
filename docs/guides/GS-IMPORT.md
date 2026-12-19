@@ -37,6 +37,7 @@ Change the paths to the actual input and output. Use a fresh .rigs destination. 
 | Gaussian PLY | Ordinary, reordered columns, extra camera elements and SH degree 0–3 |
 | PlayCanvas compressed PLY | Packed geometry and base color |
 | SOG | Local bundled SOG v2 and a generated control |
+| Streamed SOG (`lod-meta.json`), also as the zip from SuperSplat | One download with 2,000,000 splats in its full level. Only that level is read |
 | SPZ | Real v2, v3 and v4 files, generated v3 and v4 controls |
 | SPLAT | Standard 32-byte records |
 | KSPLAT | Adapter entry point only, unverified |

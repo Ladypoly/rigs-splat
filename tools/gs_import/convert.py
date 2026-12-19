@@ -1,6 +1,6 @@
 """Bake a standalone RGS6 static-gs-1 file. No mesh, fake animation or synthetic SH."""
 from pathlib import Path
-import argparse, json, struct, tempfile, subprocess, zlib, os
+import argparse, json, struct, tempfile, subprocess, zlib, os, zipfile
 import numpy as np
 
 HERE=Path(__file__).resolve().parent
@@ -9,8 +9,33 @@ REQUIRED='x y z scale_0 scale_1 scale_2 rot_0 rot_1 rot_2 rot_3 f_dc_0 f_dc_1 f_
 def check(ok,message):
     if not ok: raise ValueError(message)
 
+SPLAT_FILES=('.ply','.splat','.spz','.sog','.ksplat')
+# Unbundled SOG, and the streamed SOG that SuperSplat offers as a zip download.
+SPLAT_JSON=('lod-meta.json','meta.json')
+def accepted(path):return path.suffix.lower() in SPLAT_FILES or path.name.lower() in SPLAT_JSON
+
+def unzip(src,folder):
+    """Extracts a zip and returns the one splat file in it: lod-meta.json first, then meta.json at the top, then any other."""
+    root=Path(folder).resolve()
+    with zipfile.ZipFile(src) as z:
+        infos=[i for i in z.infolist() if not i.is_dir()]
+        check(sum(i.file_size for i in infos)<=64<<30,'The zip is too large')
+        for i in infos:check((root/i.filename).resolve().is_relative_to(root),'Unsafe path in the zip: '+i.filename)
+        z.extractall(root)
+    files=sorted((root/i.filename for i in infos),key=lambda p:(len(p.relative_to(root).parts),str(p).lower()))
+    for pick in (lambda p:p.name.lower()=='lod-meta.json',lambda p:p.name.lower()=='meta.json',lambda p:p.suffix.lower() in SPLAT_FILES):
+        found=[p for p in files if pick(p)]
+        if found:
+            # Chunks of a streamed SOG each have a meta.json of their own, one folder down.
+            top=[p for p in found if len(p.relative_to(root).parts)==len(found[0].relative_to(root).parts)]
+            check(len(top)==1,'The zip holds more than one splat file: '+', '.join(p.name for p in top[:4]))
+            return top[0]
+    raise ValueError('No splat file in this zip')
+
 def transform(src,dst,*actions):
-    run=subprocess.run(['node',str(CLI),'-w',str(Path(src).resolve()),*actions,str(Path(dst).resolve())],
+    # A streamed SOG holds the scene several times. Level 0 is the full one.
+    lod=('-L','0') if Path(src).name.lower()=='lod-meta.json' else ()
+    run=subprocess.run(['node',str(CLI),'-w',*lod,str(Path(src).resolve()),*actions,str(Path(dst).resolve())],
                        stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors='replace',timeout=900)
     check(run.returncode==0 and Path(dst).is_file(),'Reader failed: '+run.stdout[-700:])
 
@@ -41,7 +66,10 @@ def inspect_input(path):
         sibling=path.with_suffix('.ply')
         raise ValueError('Postshot project. Export a trained Gaussian PLY or SPZ with Postshot first.'+
                          (f' A matching filename exists: {sibling}' if sibling.is_file() else ''))
-    check(path.suffix.lower() in ('.ply','.splat','.spz','.sog','.ksplat'),'Unsupported extension')
+    if path.suffix.lower()=='.zip':
+        check(zipfile.is_zipfile(path),'Not a zip file')
+        return None
+    check(accepted(path),'Unsupported file. Use PLY, SPLAT, SPZ, SOG, KSPLAT, lod-meta.json, meta.json or a zip of one of them.')
     if path.suffix.lower()=='.splat':
         check(path.stat().st_size>0 and path.stat().st_size%32==0,'SPLAT must contain whole 32-byte records')
     if path.suffix.lower()=='.ply':
@@ -112,7 +140,10 @@ def bake(src,dest):
     dest.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         tmp=Path(tmp);canonical=tmp/'source.ply'
-        transform(src,canonical)
+        if src.suffix.lower()=='.zip':
+            inner=unzip(src,tmp/'zip');before=inspect_input(inner)
+            transform(inner,canonical)
+        else:transform(src,canonical)
         n=header(canonical)[0]
         check(not before or before==n,'Source count changed during import')
         if src.suffix.lower()=='.splat':check(n==src.stat().st_size//32,'SPLAT count mismatch')
