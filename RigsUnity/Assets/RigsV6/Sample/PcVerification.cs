@@ -32,7 +32,7 @@ namespace RigsV6
                 if(player.Residency){
                     var cache=player.gpu.clip.spatial;
                     Debug.Log($"RIGS residency live pages={cache?.Loads} target={cache?.TierBudget} selected={cache?.Selected}");
-                    if(cache==null||cache.Loads==0||!cache.Adaptive||player.gpu.capacity!=62500||cache.Selected>62500){
+                    if(cache==null||cache.Loads==0||!cache.Adaptive||player.gpu.capacity!=cache.Most||cache.Selected>cache.Capacity){
                         Application.Quit(4);return;
                     }
                 }

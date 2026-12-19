@@ -85,6 +85,27 @@ namespace RigsV6.Tests
             Step(0,40);
             Assert.AreEqual(55000,pages.TierBudget);
         }
+        // A faster device draws more, and gives it back without dropping a fade or going over.
+        [Test] public void TheCeilingMovesWhileLooking(){
+            gpu.Dispose();source.Dispose();
+            source=new RangeSource(TestArchives.SharedSpatial,default);
+            clip=RigsClip.Open(null,source,true);pages=clip.spatial;
+            pages.EnableResidency(200000);pages.EnableFlow();
+            gpu=new RigsGpu(clip,RigsShaders.Shared.select,RigsShaders.Shared.splat,pages.Most,0);
+            RigsPlayer.DefaultGpu(gpu);
+            Assert.AreEqual(200000,gpu.capacity);
+            Step(0,300);
+            int small=pages.Selected;Assert.LessOrEqual(small,62500);
+            pages.Ceiling=200000;
+            Step(0,600);
+            Assert.AreEqual(200000,pages.TierBudget);Assert.Greater(pages.Selected,small*3/2);Assert.AreEqual(0,pages.Missing);
+            int cut=pages.Interrupted;
+            pages.Ceiling=62500;
+            Step(0,200);
+            Assert.AreEqual(62500,pages.Capacity);Assert.LessOrEqual(pages.Selected,62500);
+            Assert.AreEqual(cut,pages.Interrupted,"Detail fades out");
+            for(int i=0;i<120;i++){pages.Ceiling=i%40<20?200000:62500;Step(3*i);}
+        }
         [Test] public void EveryPriorityStaysWithinTheLimits(){
             foreach(DetailPriority priority in Enum.GetValues(typeof(DetailPriority))){
                 pages.Priority=priority;

@@ -13,9 +13,15 @@ namespace RigsV6
     {
         const int Mobile=62500,Desktop=400000;
         static int budget;
-        /// <summary>Splats that all players draw together, or 0 to follow the platform: 62,500 on mobile and 400,000
-        /// on desktop. The minimum is 5,000. Parts of a clip that cannot be left out may go over it.</summary>
+        /// <summary>Splats that all players draw together, or 0 to follow the device: 62,500 on mobile and 400,000
+        /// on desktop, or the current limit of a spatial scan in the scene. The minimum is 5,000. Parts of a clip that cannot be left out may go over it.</summary>
         public static int Budget{get=>budget;set=>budget=value<=0?0:Mathf.Clamp(value,5000,2000000);}
+
+        static float level=1;
+        /// <summary>A slider from performance (0) to quality (1) for all players with <see cref="RigsQuality.Auto"/>. The frame
+        /// rate of the display always comes first: this only limits how far splats and resolution go up when there is
+        /// time left in the frame. Lower it to save battery, or to leave room for the rest of the app.</summary>
+        public static float Quality{get=>level;set=>level=float.IsNaN(value)?1:Mathf.Clamp01(value);}
 
         internal const int MaxPlayers=64;
         // ---- Opening ---------------------------------------------------------------------------------------------
@@ -212,6 +218,12 @@ namespace RigsV6
                 var look=shown[0].model.inverse.transpose.MultiplyVector(r.left.depth).normalized;
                 eye=viewer;looked=true;
                 int total=budget>0?budget:Application.isMobilePlatform?Mobile:Desktop;
+                if(budget==0){
+                    // A world measures the frame rate, so everything stays within its current step.
+                    int world=0;
+                    foreach(var item in shown)if(item.player.auto!=null&&item.gpu.clip.spatial!=null)world=Math.Max(world,item.gpu.clip.spatial.Ceiling);
+                    total=world>0?world:(int)(total*Mathf.Lerp(.4f,1,level));
+                }
                 foreach(var item in shown)item.shown=true;
                 if(culling!=null){
                     foreach(var item in shown)if(item.gpu.clip.spatial==null){Box(item,out var mid,out var half);item.shown=!Covered(item,mid,half);}

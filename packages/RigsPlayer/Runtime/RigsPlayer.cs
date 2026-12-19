@@ -13,7 +13,7 @@ namespace RigsV6
     /// <summary>How many splats a clip may draw.</summary>
     public enum RigsQuality
     {
-        /// <summary>The player decides from the clip, the platform and the measured frame rate.</summary>
+        /// <summary>The player decides from the clip, the device and the measured frame rate, up to <see cref="RigsScene.Quality"/>.</summary>
         Auto,
         /// <summary>Use <see cref="RigsPlayer.VisibleBudget"/>.</summary>
         Fixed
@@ -133,7 +133,6 @@ namespace RigsV6
         internal RigsGpu gpu;
         internal AutoQuality auto;
         RigsCollider solid;
-        AdaptiveResolution resolution;
         internal static readonly List<RigsPlayer> Active=new List<RigsPlayer>();
         int frame,openSlots;
         double clock;
@@ -143,13 +142,14 @@ namespace RigsV6
         // Hooks for the RigsUnity test app. The defaults are what the package ships.
         internal int Simulation; // delays network ranges
         internal bool FullCache=true;
-        internal Action<SpatialCache> SpatialSetup=DefaultSpatial;
+        internal Action<SpatialCache> SpatialSetup=DeviceSpatial;
         internal Action<RigsGpu> GpuSetup=DefaultGpu;
         internal Func<RigsGpu,Matrix4x4,Matrix4x4,int,Matrix4x4,Matrix4x4> PoseOverride;
         bool held;
         // A held player decodes and fills its buffers, but the renderer feature skips it.
         internal bool Held{get=>held;set{held=value;if(held){Active.Remove(this);RigsScene.Trim();}}}
 
+        static void DeviceSpatial(SpatialCache pages){pages.EnableResidency(RigsDevice.Most);pages.EnableFlow();}
         internal static void DefaultSpatial(SpatialCache pages){pages.EnableResidency();pages.EnableFlow();}
         internal static void DefaultGpu(RigsGpu gpu){
             // The compact footprint cuts off faint tails to save fill rate, which shows as straight edges on
@@ -200,7 +200,7 @@ namespace RigsV6
             var d=network.clip;
             if(d.spatial!=null)SpatialSetup(d.spatial);
             var shaders=RigsShaders.Shared;
-            gpu=new RigsGpu(d,shaders.select,shaders.splat,d.spatial?.Capacity??(d.dense?200000:50000),network.Slots);
+            gpu=new RigsGpu(d,shaders.select,shaders.splat,d.spatial?.Most??(d.dense?200000:50000),network.Slots);
             GpuSetup(gpu);
             frame=Mathf.Clamp(frame,0,FrameCount-1);
             Control();
@@ -224,8 +224,12 @@ namespace RigsV6
             if(held)return;
             var d=gpu.clip;
             bool mobile=Application.isMobilePlatform,scale=mobile&&adaptiveResolution,still=d.IsStatic&&!d.Movie;
-            if(d.spatial?.Adaptive==true)resolution=new AdaptiveResolution(this,scale);
-            else if(still){if(scale&&d.spatial==null)PipelineScale.Claim(this,Prop?global::RigsV6.AdaptiveResolution.Scale:.42f);}
+            if(d.spatial?.Adaptive==true){
+                d.spatial.FixedBudget=quality==RigsQuality.Fixed?visibleBudget:0;
+                var steps=AutoQuality.Scan(RigsDevice.Current,d.spatial.Most,scale,d.spatial.FixedBudget,out int start);
+                if(steps.Length>1)auto=new AutoQuality(this,steps,start,scale);
+            }
+            else if(still){if(scale&&d.spatial==null)PipelineScale.Claim(this,Prop?.52f:.42f);}
             else{
                 var steps=AutoQuality.Build(d.Movie,d.animated!=null&&quality==RigsQuality.Auto,scale,visibleBudget,out int start);
                 if(mobile&&steps.Length>1)auto=new AutoQuality(this,steps,start,scale);
@@ -237,7 +241,7 @@ namespace RigsV6
             else if(!createCollider&&solid!=null){solid.Dispose();solid=null;}
             solid?.Update();
         }
-        void StopControl(){resolution?.Dispose();resolution=null;auto=null;PipelineScale.Release(this);}
+        void StopControl(){auto?.Dispose();auto=null;PipelineScale.Release(this);}
         void Fail(Exception e){
             Release();
             // An error, not an exception: a missing file or a broken stream is a problem with the content, and an app
@@ -265,7 +269,7 @@ namespace RigsV6
                 if(pages.Flow)pages.Priority=detailPriority;
                 pages.FixedBudget=quality==RigsQuality.Fixed?visibleBudget:0;
             }
-            resolution?.Update();auto?.Update();
+            auto?.Update();
             network.Upload(gpu);
             if(SystemInfo.supportsAsyncGPUReadback)network.Feedback(gpu);
             if(!network.Show(frame)||!playing||FrameCount<2)return;

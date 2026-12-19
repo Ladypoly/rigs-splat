@@ -154,6 +154,34 @@ namespace RigsV6.Tests
             Assert.AreEqual(0,player.gpu.clip.spatial.FixedBudget);
             Assert.AreEqual(3,loaded);
         }
+        [UnityTest] public IEnumerator TheSliderMovesAScan(){
+            if(Application.isMobilePlatform)Assert.Ignore("Depends on the speed of the headset");
+            var urp=GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            if(!urp||!HasFeature(urp))Assert.Ignore("Run RIGS > Add to URP renderer first");
+            var view=new GameObject("RIGS test camera");var camera=view.AddComponent<Camera>();
+            var target=new RenderTexture(256,256,24,RenderTextureFormat.ARGB32);camera.targetTexture=target;
+            view.transform.position=new Vector3(0,0,-4);
+            // Batch mode draws no cameras by itself.
+            IEnumerator Drawing(Func<bool> done,string what){
+                float end=Time.realtimeSinceStartup+30;
+                while(!done()){
+                    if(Time.realtimeSinceStartup>end)Assert.Fail("Timeout: "+what);
+                    camera.Render();yield return null;
+                }
+            }
+            try{
+                yield return Open(TestArchives.SharedSpatial);
+                var pages=player.gpu.clip.spatial;
+                Assert.AreEqual(400000,pages.Most);Assert.AreEqual(200000,pages.Ceiling);
+                RigsScene.Quality=0;
+                yield return Drawing(()=>pages.Ceiling==62500&&pages.Capacity==62500,"the fastest step");
+                RigsScene.Quality=.4f;
+                yield return Drawing(()=>pages.Ceiling==150000,"a step that the slider allows");
+            }finally{
+                RigsScene.Quality=1;camera.targetTexture=null;
+                UnityEngine.Object.DestroyImmediate(view);target.Release();UnityEngine.Object.DestroyImmediate(target);
+            }
+        }
         [UnityTest] public IEnumerator DetailSettingsReopen(){
             if(Application.isMobilePlatform)Assert.Ignore("Mobile has one level");
             yield return Open(TestArchives.Static());

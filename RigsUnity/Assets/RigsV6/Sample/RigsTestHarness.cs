@@ -191,7 +191,8 @@ namespace RigsV6
         }
         void SetupPages(SpatialCache pages){
             if(Residency){
-                pages.EnableResidency();
+                // Comparisons keep the limit of the older reports.
+                pages.EnableResidency(Flow&&comparison==null&&Fidelity==0?RigsDevice.Most:SpatialCache.Small);
                 pages.Surface=Fine;pages.Efficient=Indexed;pages.Near=Near;pages.Soft=pages.Smooth=Smooth;
                 compact=true;
             }

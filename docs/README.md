@@ -1,6 +1,6 @@
 # Documentation
 
-Start with the [main README](../README.md). The [handoff](HANDOFF.md) describes the current state of the work. The [adaptive quality plan](ADAPTIVE-QUALITY-PLAN.md) covers Quest, Steam Frame, PC and PCVR.
+Start with the [main README](../README.md). The [handoff](HANDOFF.md) describes the current state of the work. [Quality on every device](ADAPTIVE-QUALITY-PLAN.md) covers the quality slider for Quest, Steam Frame, PC and PCVR.
 
 | Folder | What is in it |
 | --- | --- |

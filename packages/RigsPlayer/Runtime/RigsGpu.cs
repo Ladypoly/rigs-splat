@@ -103,7 +103,7 @@ namespace RigsV6
         {
             if(!SystemInfo.supportsComputeShaders||!SystemInfo.supportsInstancing||!SystemInfo.supportsIndirectArgumentsBuffer)
                 throw new NotSupportedException("RIGS requires compute, instancing and indirect draws");
-            clip=data;capacity=data.animated!=null?data.animated.Budget:Mathf.Clamp(maxVisible,25000,200000);
+            clip=data;capacity=data.animated!=null?data.animated.Budget:Mathf.Clamp(maxVisible,25000,RigsPlayer.MaxBudget);
             if(data.animated!=null){
                 animatedShader=RigsShaders.Shared.movie;
                 animatedExpand=animatedShader.FindKernel("Expand");

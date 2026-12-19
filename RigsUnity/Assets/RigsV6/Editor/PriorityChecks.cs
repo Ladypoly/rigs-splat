@@ -15,6 +15,9 @@ namespace RigsV6.Editor
         static readonly (string name,string file)[] Scans={("Church","DetailPC/Church-Refit.rigs"),("Haus","Spatial/Haus-Spatial.rigs"),("Lioness","Motion/scans/Lioness-Spatial.rigs")};
         public static void PriorityAll(){PriorityMenu();PrioritySwitch();PriorityViews();PriorityRoutes();Debug.Log("RIGS priority checks passed");}
 
+        // RIGS_BUDGET tries another splat limit than that of Quest 2.
+        static readonly int RigSplats=int.TryParse(Environment.GetEnvironmentVariable("RIGS_BUDGET"),out int n)?n:62500;
+        static readonly int RigWide=int.TryParse(Environment.GetEnvironmentVariable("RIGS_WIDTH"),out int w)?w:750,RigHigh=RigWide*824/750;
         sealed class Rig : IDisposable
         {
             public readonly RangeSource src;public readonly RigsClip clip;public readonly SpatialCache p;
@@ -24,24 +27,24 @@ namespace RigsV6.Editor
             public Rig(string file,DetailPriority mode){
                 src=new RangeSource("",PriorityDir,default,"../outputs/"+file);
                 clip=RigsClip.Open(null,src,true);p=clip.spatial;
-                p.EnableResidency();p.EnableFlow();p.Priority=mode;
+                p.EnableResidency(RigSplats);p.EnableFlow();p.Ceiling=RigSplats;p.Priority=mode;
                 gpu=new RigsGpu(clip,AssetDatabase.LoadAssetAtPath<ComputeShader>(Root+"Select.compute"),AssetDatabase.LoadAssetAtPath<Shader>(Root+"Splat.shader"),p.Capacity);
                 gpu.Compact();gpu.SetMotion(true);gpu.Focus(true);
-                rt=new RenderTexture(750,824,24,RenderTextureFormat.ARGB32){dimension=TextureDimension.Tex2DArray,volumeDepth=2};
+                rt=new RenderTexture(RigWide,RigHigh,24,RenderTextureFormat.ARGB32){dimension=TextureDimension.Tex2DArray,volumeDepth=2};
                 rt.Create();
             }
             public RigsGpu.Request View(string scene,float t){
                 var model=QuestComparison.Camera(clip,scene,t);
                 var projection=GL.GetGPUProjectionMatrix(Matrix4x4.Perspective(90f,750f/824,.01f,10000),true);
-                RigsGpu.View Eye(float sign)=>new RigsGpu.View(model,Matrix4x4.Translate(Vector3.left*(sign*.032f)),projection,750,824);
-                return new RigsGpu.Request{left=Eye(-1),right=Eye(1),instanced=true,limit=50000,width=750,height=824};
+                RigsGpu.View Eye(float sign)=>new RigsGpu.View(model,Matrix4x4.Translate(Vector3.left*(sign*.032f)),projection,RigWide,RigHigh);
+                return new RigsGpu.Request{left=Eye(-1),right=Eye(1),instanced=true,limit=50000,width=RigWide,height=RigHigh};
             }
             // The six close Church cameras from CloseTest. None of the weights were tuned on them.
             public RigsGpu.Request Close(int i){
                 var model=Matrix4x4.Scale(new Vector3(1,-1,1));var rot=Quaternion.Euler(Pitch[i],Yaw[i],0);
                 var projection=GL.GetGPUProjectionMatrix(Matrix4x4.Perspective(90f,750f/824,.01f,10000),true);
-                RigsGpu.View Eye(float sign)=>new RigsGpu.View(model,Matrix4x4.TRS(Eyes[i]+rot*Vector3.right*(.032f*sign),rot,new Vector3(1,1,-1)).inverse,projection,750,824);
-                return new RigsGpu.Request{left=Eye(-1),right=Eye(1),instanced=true,limit=50000,width=750,height=824};
+                RigsGpu.View Eye(float sign)=>new RigsGpu.View(model,Matrix4x4.TRS(Eyes[i]+rot*Vector3.right*(.032f*sign),rot,new Vector3(1,1,-1)).inverse,projection,RigWide,RigHigh);
+                return new RigsGpu.Request{left=Eye(-1),right=Eye(1),instanced=true,limit=50000,width=RigWide,height=RigHigh};
             }
             // Same order as the player: pages, plan, then the stereo draw. Returns CPU ms for the plan and mapping.
             public double Step(RigsGpu.Request r){
@@ -51,7 +54,7 @@ namespace RigsV6.Editor
                 p.Publish(gpu);p.Observe(r);
                 clock.Stop();
                 Submit(gpu,r,rt,true);
-                Require(p.Selected<=62500&&p.TierBudget>=50000&&p.TierBudget<=62500,"priority budget");
+                Require(p.Selected<=RigSplats&&p.TierBudget>=50000&&p.TierBudget<=RigSplats,"priority budget");
                 return clock.Elapsed.TotalMilliseconds;
             }
             public int Drawn(){
@@ -64,7 +67,7 @@ namespace RigsV6.Editor
                 for(int n=0;n<1600&&quiet<36;n++){
                     int before=p.Switches,count=p.Selected;
                     Step(r);
-                    quiet=before==p.Switches&&count==p.Selected&&p.Missing==0&&p.TierBudget==62500?quiet+1:0;
+                    quiet=before==p.Switches&&count==p.Selected&&p.Missing==0&&p.TierBudget==RigSplats?quiet+1:0;
                 }
                 Require(quiet>=36,$"priority settle {label} missing={p.Missing} selected={p.Selected}");
             }
@@ -82,7 +85,7 @@ namespace RigsV6.Editor
             }
             // Covered fragments per pixel. A hardware-independent proxy for blending cost.
             public float Layers(RigsGpu.Request r){
-                var deep=new RenderTexture(750,824,24,RenderTextureFormat.ARGBHalf){dimension=TextureDimension.Tex2DArray,volumeDepth=2};
+                var deep=new RenderTexture(RigWide,RigHigh,24,RenderTextureFormat.ARGBHalf){dimension=TextureDimension.Tex2DArray,volumeDepth=2};
                 deep.Create();
                 using var cmd=new CommandBuffer();
                 cmd.SetRenderTarget(deep,0,CubemapFace.Unknown,-1);cmd.ClearRenderTarget(true,true,Color.clear);
@@ -91,11 +94,11 @@ namespace RigsV6.Editor
                 cmd.DisableShaderKeyword("STEREO_INSTANCING_ON");cmd.SetInstanceMultiplier(1);
                 Graphics.ExecuteCommandBuffer(cmd);
                 var old=RenderTexture.active;Graphics.SetRenderTarget(deep,0,CubemapFace.Unknown,0);
-                var tex=new Texture2D(750,824,TextureFormat.RGBAFloat,false);
-                tex.ReadPixels(new Rect(0,0,750,824),0,0);tex.Apply();RenderTexture.active=old;
+                var tex=new Texture2D(RigWide,RigHigh,TextureFormat.RGBAFloat,false);
+                tex.ReadPixels(new Rect(0,0,RigWide,RigHigh),0,0);tex.Apply();RenderTexture.active=old;
                 double sum=0;foreach(var c in tex.GetRawTextureData<Vector4>())sum+=c.x;
                 UnityEngine.Object.DestroyImmediate(tex);deep.Release();UnityEngine.Object.DestroyImmediate(deep);
-                return (float)(sum/(750*824));
+                return (float)(sum/(RigWide*RigHigh));
             }
             public void Dispose(){gpu.Dispose();src.Dispose();rt.Release();UnityEngine.Object.DestroyImmediate(rt);}
         }

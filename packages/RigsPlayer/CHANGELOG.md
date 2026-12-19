@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.12
+
+- New: `RigsScene.Quality`, a slider from performance (0) to quality (1). It limits how far splats and resolution go up. The frame rate of the display always comes first.
+- Spatial scans are no longer limited to 62,500 splats: up to 100,000 on Quest 2, 150,000 on faster headsets and 400,000 on a PC. Fine detail reaches further as the limit rises.
+- With `Auto`, spatial scans follow the frame rate, on headsets and on a PC. They can also lower the render scale below the old fixed 0.52 on mobile, or raise it up to 0.7, and 1 on faster headsets.
+- `Fixed` with a `VisibleBudget` above 62,500 now works for spatial scans.
+- The graphics chip decides the device profile, so a PC build that runs on a headset no longer counts as a desktop.
+- In a scene with several players and a spatial scan, the shared budget follows the limit of that scan.
+
 ## 0.1.11
 
 - Several players in one scene now share one splat budget and are sorted and drawn together, so scans that overlap blend correctly. One player on its own draws as before.

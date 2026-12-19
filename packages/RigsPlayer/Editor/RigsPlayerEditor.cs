@@ -29,6 +29,8 @@ namespace RigsV6.Editor
             var player=(RigsPlayer)target;
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Status",player.Ready?$"Frame {player.Frame+1} of {player.FrameCount}":"No clip open");
+            RigsScene.Quality=EditorGUILayout.Slider(new GUIContent("Performance to quality","RigsScene.Quality, for all players. Not saved: set it from your own settings menu."),RigsScene.Quality,0,1);
+            if(player.Ready)EditorGUILayout.LabelField("Splat limit",player.Limit.ToString("N0"));
             if(player.Ready&&player.FrameCount>1){
                 EditorGUI.BeginChangeCheck();
                 int frame=EditorGUILayout.IntSlider("Seek",player.Frame,0,player.FrameCount-1);

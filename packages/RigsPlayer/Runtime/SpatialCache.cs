@@ -29,7 +29,6 @@ namespace RigsV6
         // Past the reach of the middle levels a cell only has its first two levels to choose from.
         // Those cells are planned with a fixed budget, so head motion does not switch them back and forth.
         const float Far=10f;
-        const int FarBudget=54000;
         readonly bool[] distant;
         readonly int[] steady;
         bool far; // any distant cell in view
@@ -130,14 +129,27 @@ namespace RigsV6
         readonly float[] roots; // square root of the splats of every chunk
         internal int Reloads,Accesses;
         internal int TierBudget=>allowed;
-        internal int Capacity=>Adaptive?62500:capacity;
-        internal void EnableResidency(){
+        // Splats on display, fades included. Small is what every device can draw; all other limits follow the ceiling.
+        internal const int Small=62500;
+        int most=Small,ceiling=Small,cap=Small;
+        internal int Capacity=>Adaptive?cap:capacity;
+        internal int Most=>Adaptive?most:capacity; // what the buffers hold
+        internal int Ceiling{
+            get=>ceiling;
+            // A lower ceiling takes effect once the outgoing splats have faded.
+            set{ceiling=Mathf.Clamp(value,Small,most);cap=Math.Max(cap,ceiling);}
+        }
+        int PlanCap=>Adaptive?ceiling:capacity;
+        // A larger budget takes the finer levels further away, and to surfaces that cover fewer pixels.
+        internal float Reach=>Adaptive?Mathf.Sqrt(ceiling/(float)Small):1;
+        int Calm=>Adaptive?ceiling/25*24:60000; // a budget below this means motion or missed frames
+        internal void EnableResidency(int splats=Small){
             if(Adaptive)return;
-            if(Loads!=0||capacity<62500)throw new InvalidOperationException("Enable residency on a fresh dense clip");
-            Adaptive=true;
+            if(Loads!=0||capacity<Small)throw new InvalidOperationException("Enable residency on a fresh dense clip");
+            Adaptive=true;most=Mathf.Clamp(splats,Small,(blockCount-cells)*64);
             // Spend the saved draw and radix scratch space on extra cached detail.
             // Each remaining 64-record block costs 256*Stride bytes.
-            int extra=(capacity-62500)*80/(256*Stride);
+            int extra=(capacity-Small)*80/(256*Stride)+(most-Small)/64*(most>200000?3:2);
             for(int j=storageBlocks+extra-1;j>=storageBlocks;j--)free.Push(j);
             storageBlocks+=extra;
         }
@@ -198,6 +210,10 @@ namespace RigsV6
         }
         SpatialCache(RigsClip.Header header,long offset,long length,bool quality){
             h=header;cells=h.cells;capacity=quality?200000:50000;
+            int display=capacity;
+#if !UNITY_ANDROID || UNITY_EDITOR
+            if(quality)display=400000;
+#endif
             start=new long[h.sizes.Length];
             for(int j=0;j<start.Length;j++){
                 int size=h.sizes[j];Check(size>=6&&size<8000000&&offset<=length-size);
@@ -224,8 +240,8 @@ namespace RigsV6
             for(int l=1;l<h.levels;l++)Check(totals[l]>=totals[l-1]&&h.tiers[l]>=h.tiers[l-1]&&h.tiers[l]<=h.tiers[l-1]+1);
             baseCount=totals[0];
             // At most one partially filled block per cell is needed even at worst-case fragmentation.
-            blockCount=(capacity+63)/64+cells;
-            storageBlocks=Math.Min(blockCount,(40400000/(4*Stride)-baseCount)/64);
+            blockCount=(display+63)/64+cells;
+            storageBlocks=Math.Min((capacity+63)/64+cells,(40400000/(4*Stride)-baseCount)/64);
             uses=new int[h.counts.Length];
             roots=Array.ConvertAll(h.counts,n=>Mathf.Sqrt(n));
             for(int j=storageBlocks-1;j>=0;j--)free.Push(j);
@@ -356,6 +372,8 @@ namespace RigsV6
                     Quaternion.Slerp(spin,Quaternion.FromToRotation(prevGaze,gaze),.5f);
                 drift=prevGaze==Vector3.zero||dt<=0||dt>.2f||(eye-prevEye).sqrMagnitude>1f?Vector3.zero:Vector3.Lerp(drift,eye-prevEye,.2f);
                 float travel=(eye-prevEye).magnitude*r.left.camera.w/Mathf.Max(.001f,dt);
+                if(FixedBudget>0)Ceiling=FixedBudget;
+                if(cap>ceiling)cap=Math.Max(ceiling,Math.Min(cap,Selected+Reserve));
                 bool late=dt>.0208f&&dt<.2f;
                 bool fast=turn>1.3f||travel>1.4f;
                 bool quiet=turn<.09f&&travel<.08f;
@@ -365,11 +383,11 @@ namespace RigsV6
                 if(late||fast||backlog)stressFrames=Math.Max(stressFrames,late||backlog||turn>4?18:8);
                 if(stressFrames>0)stressFrames--;
                 restFrames=quiet?restFrames+1:0;
-                int wanted=stressFrames>0?50000:restFrames>32?62500:turn>.85f||travel>1.12f?54250:57500;
-                if(FixedBudget>0)target=Mathf.Clamp(FixedBudget,50000,62500);
+                int part=ceiling/250,wanted=part*(stressFrames>0?200:restFrames>32?250:turn>.85f||travel>1.12f?217:230);
+                if(FixedBudget>0)target=Mathf.Clamp(FixedBudget,50000,ceiling);
                 else if(target>wanted){target=wanted;goodFrames=0;}
                 else if(target<wanted&&Missing<=3){
-                    if(++goodFrames>=12){target=Math.Min(wanted,target+2500);goodFrames=0;}
+                    if(++goodFrames>=12){target=Math.Min(wanted,target+ceiling/25);goodFrames=0;}
                 }else goodFrames=0;
                 r.limit=target;lastTime=Clock;prevEye=eye;prevGaze=gaze;
             }
@@ -378,23 +396,23 @@ namespace RigsV6
         public void Plan(RigsGpu.Request r){
             tick++;candidates.Clear();fringe.Clear();
             int budget=Mathf.Clamp(r.limit,25000,Capacity);
-            if(Adaptive)budget=Mathf.Clamp(budget,50000,62500);
+            if(Adaptive)budget=Mathf.Clamp(budget,50000,ceiling);
             allowed=budget;
             if(Smooth){
                 // Wide views can introduce hundreds of new cells on the very
                 // first turn. Keep a larger margin when the cut is fragmented.
                 int headroom=Reserve;
-                if(Flow&&budget>Capacity-3200){
+                if(Flow&&budget>PlanCap-3200){
                     int refined=0;
                     for(int i=0;i<cells;i++)if(desired[i]>=cells)refined++;
                     headroom=Mathf.Clamp(2*refined,Reserve,3200)+(int)(rank.headroom*Mathf.Clamp01((refined-800)/800f));
                     // Distant cells enter earlier, while the first fades of a turn still run.
                     if(far)headroom+=256;
                 }
-                budget=Math.Min(budget,Capacity-headroom);
+                budget=Math.Min(budget,PlanCap-headroom);
                 if(Flow&&Adaptive){
                     // Give way quickly and take the room back slowly. A head at rest gets all of it at once.
-                    room=allowed<60000?Math.Max(0,Math.Max(room-100,Math.Min(Give,owed))):0;
+                    room=allowed<Calm?Math.Max(0,Math.Max(room-100,Math.Min(Give,owed))):0;
                     budget=Math.Max(50000,budget-room);
                 }
             }
@@ -432,10 +450,11 @@ namespace RigsV6
                 leftOut.Sees(m,s)||rightOut.Sees(m,s)||ahead&&nextOut.Sees(m,s):
                 leftIn.Sees(m,s)||rightIn.Sees(m,s)||ahead&&nextIn.Sees(m,s);
             var counts=h.counts;bool fine=FinePages;
+            float reach=Reach;
             for(int i=0;i<cells;i++){
                 // Distant cells stay until their splats have left the view. Near ones would take
                 // too much of the budget that way, and their finer levels reach less far.
-                distant[i]=Flow&&Adaptive&&(focus[i]-eye).sqrMagnitude>Far*Far;
+                distant[i]=Flow&&Adaptive&&(focus[i]-eye).sqrMagnitude>Far*Far*reach*reach;
                 bool wide=distant[i],shown=planned[i]>=0;
                 ref readonly Vector3 mid=ref (wide?ref wideCenters[i]:ref centers[i]);ref readonly Vector3 half=ref (wide?ref wideExtents[i]:ref extents[i]);
                 if(FreezeFrustum?!shown:!Seen(shown,mid,half)){
@@ -448,7 +467,7 @@ namespace RigsV6
                         float d=v.magnitude+.01f;
                         float proximity=Distance(d,h.boxes[10*i+9]);
                         float score=(1+3*Vector3.Dot(turn,v)/d)/(1+d);
-                        for(int level=1;level<=(proximity<6?2:1);level++){
+                        for(int level=1;level<=(proximity<6*reach?2:1);level++){
                             int page=i+cells*level;
                             if(slots[page]!=null||h.counts[page]<=h.counts[i]||tick<barred[page])continue;
                             priority[page]=score/level;
@@ -507,10 +526,10 @@ namespace RigsV6
                         // Require enough projected error for a whole detail page.
                         // This prevents one dense rectangular leaf on a distant wall.
                         if(Smooth){
-                            float pixels=span/roots[id-cells]*scale;
+                            float pixels=span/roots[id-cells]*scale*reach;
                             if(fine){
                                 // Reserve original splats for undersampled surfaces within arm's reach.
-                                if(id>=leaf&&(dist>.72f||pixels<(held?15f:19f)))continue;
+                                if(id>=leaf&&(dist>.72f*reach||pixels<(held?15f:19f)))continue;
                                 bound=id>=leaf?.72f:tier>=3?3.5f:5.25f;
                                 if(pixels<(held?5f:6.5f))continue;
                             }else{
@@ -518,7 +537,7 @@ namespace RigsV6
                                 bound=tier>=3?2.2f:5.25f;
                             }
                         }
-                        if(range>bound*(held?1f:.90f))continue;
+                        if(range>bound*reach*(held?1f:.90f))continue;
                     }
                     float bias=Motion?(held?1.24f:slots[id]!=null?1.035f:1f):
                         slots[id]!=null?(focused?1.12f:1.035f):1f;
@@ -564,7 +583,7 @@ namespace RigsV6
             Sort(candidates,priority);
             if(far){
                 Array.Copy(desired,steady,cells);
-                int plan=used,limit=Math.Min(FarBudget,Capacity-3200)-ceded;
+                int plan=used,limit=Math.Min(PlanCap/125*108,PlanCap-3200)-ceded;
                 foreach(int id in candidates){
                     int cell=id%cells,prev=steady[cell];
                     if(id<=prev)continue;
@@ -755,7 +774,7 @@ namespace RigsV6
         void SmoothMap(bool useReserve=false){
             float now=Clock+1;
             int total=0,blocks=0;
-            bool pressure=Steady&&allowed<60000&&Selected>allowed-ceded+(Flow?1300:2400);
+            bool pressure=Steady&&allowed<Calm&&Selected>allowed-ceded+(Flow?1300:2400);
             float Life(int cell)=>Steady&&fastFade[cell]?(Flow?.205f:.108f):Duration;
             int kept=0;
             // Keep space for pinned proxies while a fast move expands the view.
@@ -770,7 +789,7 @@ namespace RigsV6
                 if(active<0||active>=cells&&slots[active]==null){
                     // On first entry a resident page can be shown at full weight.
                     // Otherwise retain continuous coverage from the pinned parent.
-                    current[i]=active=admitDetail&&planned[i]<0&&allowed<60000?next:i;prior[i]=old=-1;
+                    current[i]=active=admitDetail&&planned[i]<0&&allowed<Calm?next:i;prior[i]=old=-1;
                 }
                 if(old>=0&&(now-since[i]>=Life(i)||old>=cells&&slots[old]==null))
                     prior[i]=old=-1;
@@ -814,9 +833,9 @@ namespace RigsV6
                     total+=h.counts[next]-h.counts[active];blocks+=Blocks(next)-Blocks(active);
                     current[i]=next;Switches++;continue;
                 }
-                int guard=allowed<60000&&h.counts[next]>h.counts[active]?750:0;
-                if(Steady&&allowed<60000)guard=useReserve||h.counts[next]<h.counts[active]?0:1700;
-                if(Flow&&allowed<60000){
+                int guard=allowed<Calm&&h.counts[next]>h.counts[active]?750:0;
+                if(Steady&&allowed<Calm)guard=useReserve||h.counts[next]<h.counts[active]?0:1700;
+                if(Flow&&allowed<Calm){
                     // A standing cut can already occupy 61k spots as motion starts.
                     // Even the reserve pass must leave room for newly visible base
                     // cells while the first downgrades finish fading.
@@ -865,7 +884,7 @@ namespace RigsV6
             // current fades first. With no fades left, the regular cut can
             // use the actual spare budget to resolve the last changes.
             if(waiting&&!fading){
-                if(Steady&&allowed<60000&&!useReserve){
+                if(Steady&&allowed<Calm&&!useReserve){
                     // Spending the reserved margin is preferable to replacing
                     // every waiting cell instantly. Retry with no guard.
                     SmoothMap(true);return;

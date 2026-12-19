@@ -5,8 +5,9 @@ using UnityEngine.XR;
 
 namespace RigsV6
 {
-    // Holds the display rate for animated clips. The splat count glides between steps,
-    // because every prefix of a movie segment is usable. Eye resolution changes in steps.
+    // Holds the display rate for animated clips and spatial scans. The splat count of a movie glides between steps,
+    // because every prefix of a segment is usable. A scan fades to its next step. Eye resolution changes in steps.
+    // RigsScene.Quality limits how far it goes up.
     internal sealed class AutoQuality
     {
         internal readonly struct Step{
@@ -17,7 +18,21 @@ namespace RigsV6
         internal static readonly Step[] Movie={new Step(.42f,40000),new Step(.46f,45000),new Step(.46f,52000),new Step(.52f,52000),new Step(.52f,62500),
             new Step(.52f,72000),new Step(.58f,72000),new Step(.58f,84000),new Step(.64f,84000),new Step(.64f,100000),new Step(.7f,100000),new Step(.7f,MaxSplats)};
         internal static readonly Step[] Tree={new Step(.52f,50000),new Step(.6f,50000),new Step(.7f,50000),new Step(.8f,50000),new Step(.9f,50000),new Step(1f,50000)};
+        // Spatial scans. 62,500 is the least a scan needs to fade between its levels.
+        internal static readonly Step[] Headset={new Step(.42f,62500),new Step(.46f,62500),new Step(.52f,62500),new Step(.52f,75000),
+            new Step(.52f,87500),new Step(.6f,87500),new Step(.6f,100000),new Step(.7f,100000)};
+        internal static readonly Step[] FastHeadset={new Step(.42f,62500),new Step(.46f,62500),new Step(.52f,62500),new Step(.6f,75000),
+            new Step(.7f,75000),new Step(.7f,100000),new Step(.7f,125000),new Step(.85f,125000),new Step(.85f,150000),new Step(1f,150000)};
+        internal static readonly Step[] Desktop={new Step(1f,62500),new Step(1f,100000),new Step(1f,150000),new Step(1f,200000),new Step(1f,300000),new Step(1f,400000)};
+        internal static Step[] Scan(RigsDevice.Kind kind,int most,bool scale,int fixedSplats,out int start){
+            var table=kind==RigsDevice.Kind.Desktop?Desktop:kind==RigsDevice.Kind.FastHeadset?FastHeadset:Headset;
+            var fit=new List<Step>();
+            foreach(var s in table)fit.Add(new Step(s.scale,Math.Min(s.splats,most)));
+            return Trim(fit.ToArray(),kind==RigsDevice.Kind.Headset?2:3,fixedSplats==0,scale,fixedSplats,out start);
+        }
         readonly Step[] steps;
+        // The highest step that the quality slider allows.
+        internal int Top=>Mathf.RoundToInt(RigsScene.Quality*(steps.Length-1));
         internal int Level{get;private set;}
         internal float Splats{get;private set;}
         internal Step Current=>steps[Level];
@@ -29,7 +44,10 @@ namespace RigsV6
         // Leaves out what the settings hold fixed. A table with one step needs no controller.
         internal static Step[] Build(bool movie,bool splats,bool scale,int fixedSplats,out int start){
             var table=movie?Movie:Tree;
-            int first=movie?4:3;start=0;
+            return Trim(table,movie?4:3,splats,scale,fixedSplats,out start);
+        }
+        static Step[] Trim(Step[] table,int first,bool splats,bool scale,int fixedSplats,out int start){
+            start=0;
             var steps=new List<Step>();
             for(int i=0;i<table.Length;i++){
                 var s=new Step(scale?table[i].scale:1,splats?table[i].splats:fixedSplats);
@@ -38,7 +56,7 @@ namespace RigsV6
             }
             return steps.ToArray();
         }
-        internal AutoQuality(Step[] table,int start){steps=table;Level=start;Splats=steps[start].splats;}
+        internal AutoQuality(Step[] table,int start){steps=table;start=Math.Min(start,Top);Level=start;Splats=steps[start].splats;}
         // Share of GPU time that follows pixels or splats. Only used to predict neighbouring steps.
         float Cost(int i)=>.4f*steps[i].scale*steps[i].scale/.27f+.6f*steps[i].splats/62500f;
         float Predict(float ms,int i)=>Scaled(ms,Level,i);
@@ -58,7 +76,7 @@ namespace RigsV6
                 return true;
             }
             if(proving&&now-raised>20){proving=false;wait=16;}
-            if(Level==steps.Length-1||slow){good=0;return false;}
+            if(Level>=Top||slow){good=0;return false;}
             if(Level+1>=ceiling){
                 // Retry early when the view became much cheaper.
                 if(now<retry&&!(ms>0&&Predict(ms,Level+1)<.65f*frame)){good=0;return false;}
@@ -70,42 +88,79 @@ namespace RigsV6
             return true;
         }
         float Scaled(float ms,int from,int to)=>ms*Cost(to)/Cost(from);
+        // Follows the slider down at once. Going up is left to the measurements.
+        internal bool Limit(){
+            if(Level<=Top)return false;
+            Level=Top;good=0;proving=false;return true;
+        }
         internal void Glide(){
             int target=steps[Level].splats;
             Splats=Mathf.MoveTowards(Splats,target,Splats*(target<Splats?.012f:.004f));
         }
 
         RigsPlayer player;
-        bool scaled;
+        bool scaled,foveated;
+        float originalFoveation;
+        static readonly FrameTiming[] timing=new FrameTiming[1];
         readonly List<XRDisplaySubsystem> displays=new List<XRDisplaySubsystem>();
         XRDisplaySubsystem display;
         int passes,frames,late,valid;
-        double previous,start,gpuTime;
+        double previous,start,gpuTime,opened;
         internal AutoQuality(RigsPlayer p,Step[] table,int start,bool scale):this(table,start){
-            player=p;scaled=scale;
-            Apply();Reset(Time.realtimeSinceStartupAsDouble);
+            player=p;scaled=scale;opened=Time.realtimeSinceStartupAsDouble;
+            Apply();Reset(opened);
         }
-        void Apply(){if(scaled)PipelineScale.Claim(player,Current.scale);}
+        SpatialCache Pages=>player.gpu.clip.spatial;
+        void Apply(){
+            if(scaled)PipelineScale.Claim(player,Current.scale);
+            if(Pages==null)return;
+            Splats=Current.splats;
+            if(Pages.FixedBudget==0)Pages.Ceiling=Current.splats;
+        }
+        internal void Dispose(){
+            if(foveated&&display!=null&&display.running)display.foveatedRenderingLevel=originalFoveation;
+            foveated=false;
+        }
+        // Rate to hold on a monitor: its own, or a lower limit that the app has set.
+        static float Screen(){
+            float rate=(float)UnityEngine.Screen.currentResolution.refreshRateRatio.value;
+            if(!(rate>=30&&rate<1000))rate=60;
+            if(QualitySettings.vSyncCount>0)return rate/QualitySettings.vSyncCount;
+            return Application.targetFrameRate>0?Mathf.Min(rate,Application.targetFrameRate):rate;
+        }
         void Reset(double now){previous=start=now;frames=late=valid=0;gpuTime=0;}
         internal void Update(){
-            Glide();
+            if(Limit())Apply();
+            if(Pages==null)Glide();
+            else if(Pages.FixedBudget==0)Pages.Ceiling=Current.splats;
             if(player.gpu.clip.animated!=null)player.gpu.clip.animated.Visible=(int)Splats;
             double now=Time.realtimeSinceStartupAsDouble;
             var gpu=player.gpu;
             // Ignore pauses, an unworn headset and frames that did not draw the clip.
-            if(!gpu.SinglePass||passes==gpu.Passes||now-previous>.2){passes=gpu.Passes;Reset(now);return;}
+            if(!gpu.SinglePass&&Application.isMobilePlatform||passes==gpu.Passes||now-previous>.2){passes=gpu.Passes;Reset(now);return;}
             passes=gpu.Passes;
             if(display==null||!display.running){
                 SubsystemManager.GetSubsystems(displays);
                 display=displays.Find(x=>x.running);
+                // Scans have most of their detail in the middle of the view.
+                if(display!=null&&scaled&&Pages!=null){originalFoveation=display.foveatedRenderingLevel;display.foveatedRenderingLevel=1;foveated=true;}
             }
-            float hz=72;
+            float hz=display!=null||Application.isMobilePlatform?72:Screen();
             if(display!=null&&display.TryGetDisplayRefreshRate(out float rate)&&rate>30)hz=rate;
             double dt=now-previous;previous=now;frames++;
             if(dt>1.5/hz)late++;
-            if(display!=null&&display.TryGetAppGPUTimeLastFrame(out float t)&&t>0&&t<.1f){gpuTime+=t*1000;valid++;}
+            if(display!=null){if(display.TryGetAppGPUTimeLastFrame(out float t)&&t>0&&t<.1f){gpuTime+=t*1000;valid++;}}
+            else if(FrameTimingManager.IsFeatureEnabled()){
+                FrameTimingManager.CaptureFrameTimings();
+                if(FrameTimingManager.GetLatestTimings(1,timing)>0&&timing[0].gpuFrameTime>0&&timing[0].gpuFrameTime<100){gpuTime+=timing[0].gpuFrameTime;valid++;}
+            }
+            // Missed frames take splats away within a few refreshes. Whether a whole step has to go is decided below.
+            if(Pages!=null&&late>=2&&now-opened>1.5)Pages.ReportGpuPressure();
             if(frames<36&&!(frames>=12&&late>=5))return;
             float fps=(float)(frames/(now-start)),ms=valid>0?(float)(gpuTime/valid):0;
+            if(Pages!=null&&now-opened>1.5&&(ms>878/hz||fps<.975f*hz))Pages.ReportGpuPressure();
+            // Opening a scan or arriving somewhere new costs processor time that fewer splats would not save.
+            if(Pages!=null&&(now-opened<3||Pages.Missing>100)){Reset(now);return;}
             bool changed=Decide(now,fps,ms,hz);
             if(changed)Apply();
 #if RIGS_DEBUG
