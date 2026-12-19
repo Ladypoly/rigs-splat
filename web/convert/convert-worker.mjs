@@ -5,18 +5,31 @@ import {convert} from './pack.mjs';
 
 let abort = null;
 
+// A worker that cannot start, or stops with an error, ends the conversion with a message. Without this a worker
+// whose script failed to load before its first task would never answer, and the page would wait for ever.
 function workerPool(size) {
-  const idle = [], queue = [], all = [];
-  for (let i = 0; i < size; i++) { const w = new Worker(new URL('./cell-worker.mjs', import.meta.url), {type: 'module'}); all.push(w); idle.push(w); }
+  const idle = [], queue = [], all = [], busy = new Map();
+  let broken = null;
+  const fail = e => {
+    broken ??= new Error(e.message || 'A conversion worker could not start. Reload the page and try again.');
+    for (const reject of busy.values()) reject(broken);
+    busy.clear();
+    while (queue.length) queue.shift().reject(broken);
+  };
+  for (let i = 0; i < size; i++) {
+    const w = new Worker(new URL('./cell-worker.mjs', import.meta.url), {type: 'module'});
+    w.onerror = fail; w.onmessageerror = fail;
+    all.push(w); idle.push(w);
+  }
   const pump = () => {
     while (idle.length && queue.length) {
       const w = idle.pop(), {task, transfer, resolve, reject} = queue.shift();
-      w.onmessage = ({data}) => { idle.push(w); pump(); data.error ? reject(new Error(data.error)) : resolve(data.ok); };
-      w.onerror = e => reject(new Error(e.message || 'A conversion worker failed.'));
+      busy.set(w, reject);
+      w.onmessage = ({data}) => { busy.delete(w); idle.push(w); pump(); data.error ? reject(new Error(data.error)) : resolve(data.ok); };
       w.postMessage(task, transfer);
     }
   };
-  return {size, run: (task, transfer = []) => new Promise((resolve, reject) => { queue.push({task, transfer, resolve, reject}); pump(); }),
+  return {size, run: (task, transfer = []) => new Promise((resolve, reject) => { if (broken) return reject(broken); queue.push({task, transfer, resolve, reject}); pump(); }),
     close() { all.forEach(w => w.terminate()); }};
 }
 
