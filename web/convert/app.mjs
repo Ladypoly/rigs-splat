@@ -1,7 +1,7 @@
 // Page logic for the RIGS converter. The work happens in convert-worker.mjs.
 const $ = id => document.getElementById(id);
 const fileInput = $('file'), drop = $('drop'), go = $('go'), stop = $('stop'), bar = $('bar'), stage = $('stage'), result = $('result');
-let file = null, worker = null;
+let file = null, worker = null, view = null;
 
 const mb = n => n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : (n / 1e6).toFixed(1) + ' MB';
 const count = n => n.toLocaleString('en-US');
@@ -16,8 +16,23 @@ drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add(
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
 drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); choose(e.dataTransfer.files[0]); });
 
-function show(html, bad) { result.innerHTML = html; result.className = bad ? 'bad' : ''; result.style.display = 'block'; }
+function show(html, bad) { view?.dispose(); view = null; result.innerHTML = html; result.className = bad ? 'bad' : ''; result.style.display = 'block'; }
 function text(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+// A view of the result to turn and zoom, drawn from the 200,000 splat level.
+async function look(r) {
+  const p = r.preview, box = document.createElement('div');
+  box.id = 'view';
+  box.innerHTML = `<canvas></canvas><p>Preview with ${count(p.count)} of ${count(r.splats)} splats, base colours only. Drag to turn, scroll to zoom,
+    right-drag or Shift-drag to move, double-click to reset. <button type="button" class="secondary small">Flip</button></p>`;
+  result.append(box);
+  try {
+    const {preview} = await import('./preview.mjs');
+    if (!box.isConnected) return;
+    view = preview(box.querySelector('canvas'), p);
+    box.querySelector('button').addEventListener('click', () => view?.flip());
+  } catch (e) { box.textContent = 'No preview: ' + (e.message || e); }
+}
 
 $('collider').addEventListener('change', e => { $('colliderRow').hidden = !e.target.checked; });
 
@@ -59,6 +74,7 @@ go.addEventListener('click', async () => {
       <dt>Harmonics</dt><dd>${r.harmonics} coefficients</dd>
       ${r.collider ? `<dt>Collider</dt><dd>${r.collider.triangles ? `${count(r.collider.triangles)} triangles, ${r.collider.size.map(v => +v.toPrecision(3)).join(' × ')} units` : 'No surface found, left out'}</dd>` : ''}
       <dt>Time</dt><dd>${r.seconds.toFixed(1)} s</dd></dl>`);
+    if (r.preview) look(r);
   };
   worker.onerror = e => { show('The converter stopped: ' + text(e.message || 'unknown error'), true); worker?.terminate(); worker = null; go.disabled = !file; stop.disabled = true; };
   worker.postMessage({type: 'start', file, handle, scale, collider});

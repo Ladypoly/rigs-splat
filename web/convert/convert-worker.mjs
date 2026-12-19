@@ -71,9 +71,9 @@ onmessage = async ({data}) => {
     }
     sink = await sinkFor(handle); temp = await tempStore();
     pool = workerPool(Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1)));
-    const result = await convert({source: src, scale, sink, temp, pool, report, collider, signal: abort.signal});
+    const result = await convert({source: src, scale, sink, temp, pool, report, collider, preview: true, signal: abort.signal});
     result.seconds = (performance.now() - t0) / 1000;
-    postMessage({type: 'done', result, blob: sink.blob});
+    postMessage({type: 'done', result, blob: sink.blob}, result.preview ? [result.preview.rec.buffer] : []);
   } catch (e) {
     await sink?.abort();
     postMessage({type: 'error', message: e.message || String(e), cancelled: e.name === 'AbortError', input: e instanceof InputError});

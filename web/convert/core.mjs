@@ -307,7 +307,8 @@ export function box(rows, count, width) {
 
 // Levels 2, 1 and 0 of a cell are each reduced from the next finer one. Level 0 stays raw for the shared base page.
 // With "solid" the result also holds level 2 as plain rows of that many columns, for the collider.
-export async function encodeCell({rows, count, parts, rest, width, solid = 0}) {
+// With "keep" it also holds the records of level 1 before compression, for the preview.
+export async function encodeCell({rows, count, parts, rest, width, solid = 0, keep = false}) {
   const s = stride(rest);
   const result = {box: box(rows, count, width), pages: [null, null]};
   let less = rows, from = count;
@@ -315,6 +316,7 @@ export async function encodeCell({rows, count, parts, rest, width, solid = 0}) {
     const k = parts[l]; less = k === from ? less : reduce(less, from, k, width); from = k;
     if (l === 2 && solid) { result.solid = new Float32Array(k * solid); for (let i = 0; i < k; i++) result.solid.set(less.subarray(i * width, i * width + solid), i * solid); }
     const rec = records(less, k, rest, width);
+    if (l === 1 && keep) result.shown = rec;
     if (l === 0) result.coarse = rec; else result.pages[l - 1] = await deflate(rec, k, s);
   }
   result.fine = await deflate(records(rows, count, rest, width), count, s);

@@ -21,6 +21,10 @@ Then open http://localhost:8000 in Chrome or Edge, drop a file and press **Conve
 
 Scans from 750,000 splats become `spatial-gs-1` archives with every splat in the finest level. Smaller scans become `static-gs-1` with the 200,000 and 50,000 splat tiers. Sharpening is not available in the browser.
 
+## Preview
+
+After a conversion the page shows the result in a small 3D view: drag to turn, scroll to zoom, right-drag or Shift-drag to move, double-click to reset. **Flip** turns the view over for scans whose Y axis points up. It draws the 200,000 splat level (all splats of a smaller scan) with base colours only, so it is coarser than the RIGS player and does not change colour with the viewing angle. It needs WebGL 2.
+
 ## Collider
 
 **Make collider** adds one simplified mesh to the archive, for one Unity `MeshCollider`. The [RIGS Player](../../packages/RigsPlayer/README.md#collider) creates it when the scan opens. Older players ignore it.
@@ -36,6 +40,7 @@ It adds about 60 KB, and took 4 to 7 seconds in most tests. [How well it fits, a
 - `pack.mjs` reads every position once, splits the scan into 256–16,384 cells at the median, then reads the file again for each batch of cells that fits in 512 MB. A 24M-splat scan reads the file about eight times. This keeps memory to about 16 bytes per splat plus the batch.
 - `core.mjs` has the merging, ordering and record encoding (ports of `SplatMerge.cs` and `RigsPacker.cs`). `cell-worker.mjs` runs it on all processor cores but one, up to eight.
 - `collider.mjs` makes the collision mesh on the processor, from the third detail level (about 2 million splats for a 24M scan). `vendor/meshopt_simplifier.mjs` reduces it.
+- `preview.mjs` draws the preview: one instanced quad per splat, sorted by depth on the processor each time the view changes.
 - Finest pages wait in the browser's private storage (OPFS) until the page directory is known, then are copied into the archive.
 
 ## Checks

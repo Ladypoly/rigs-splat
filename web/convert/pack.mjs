@@ -9,6 +9,7 @@
 //   pool    {run(task, transfer) => Promise, size}
 //   report  (stage, fraction) => void
 //   collider  {triangles, area} adds one collision mesh to the header, area 0 picks the part of the scan to cover
+//   preview   true also returns the records of the 200,000 splat level (or of all splats, if fewer) for preview.mjs
 import {FIXED, InputError} from './source.mjs';
 import {Points, percentile, split, order, records, deflate, crc32, real, stride} from './core.mjs';
 import {buildCollider, encodeCollider, COLUMNS} from './collider.mjs';
@@ -17,7 +18,7 @@ export const SPATIAL_MINIMUM = 750000;
 const BASE = 50000, SECOND = 200000, CHUNK = 65536;
 const fr = Math.fround;
 
-export async function convert({source: src, scale = 1, sink, temp, pool, report = () => {}, signal, memory = 512 << 20, collider = null}) {
+export async function convert({source: src, scale = 1, sink, temp, pool, report = () => {}, signal, memory = 512 << 20, collider = null, preview = false}) {
   if (!(scale > 0) || !Number.isFinite(scale)) throw new InputError('Scale must be above zero.');
   scale = fr(scale);
   const stop = () => { if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError'); };
@@ -42,7 +43,7 @@ export async function convert({source: src, scale = 1, sink, temp, pool, report 
   // The spatial player reads second or third degree harmonics only. Lower degrees are padded with zeros.
   let rest = Math.min(src.Rest, 45); if (spatial && rest < 24) rest = 24;
   const width = FIXED + rest, shift = fr(Math.log(scale));
-  const job = {src, P, n, rest, width, shift, scale, sink, temp, pool, report, stop, memory, collider};
+  const job = {src, P, n, rest, width, shift, scale, sink, temp, pool, report, stop, memory, collider, preview};
   const result = {profile: spatial ? 'spatial-gs-1' : 'static-gs-1', splats: n, skipped: src.count - n, harmonics: rest};
   Object.assign(result, spatial ? await spatialArchive(job) : await staticArchive(job));
   return result;
@@ -147,6 +148,7 @@ async function staticArchive(job) {
   const tiers = [await tier(job, all, n, counts[0])];
   if (n > BASE) tiers.push(await tier(job, tiers[0], counts[0], BASE));
   const s = stride(rest), blocks = [];
+  let shown = null;
   for (let t = 0; t < counts.length; t++) {
     const k = counts[t], rows = tiers[t], rec = records(rows, k, rest, width);
     const lead = new Uint8Array(32 * Math.ceil(k / 64)), box = new Float32Array(lead.buffer), r = new DataView(rec.buffer);
@@ -163,12 +165,13 @@ async function staticArchive(job) {
         }
       }
     }
+    if (t === 0 && job.preview) shown = {rec, count: k, stride: s, center, radius};
     blocks.push(await deflate(rec, k, s, lead));
   }
   const [field, made] = await collision(job, all, n, width);
   stop();
   await save(sink, start('static-gs-1', n, rest, center, radius) + field + `"counts":[${counts}],"sizes":[${blocks.map(b => b.length)}],"space":"PLY","codec":"zlib-planes"}`, blocks, null, report, stop);
-  return {levels: counts.length === 2 ? [BASE, counts[0]] : counts, cells: 0, collider: made};
+  return {levels: counts.length === 2 ? [BASE, counts[0]] : counts, cells: 0, collider: made, preview: shown};
 }
 
 async function spatialArchive(job) {
@@ -194,6 +197,7 @@ async function spatialArchive(job) {
   // Read the source once per batch of cells that fits in memory.
   const perRow = width * 4 * 2;
   const solid = job.collider ? new Float32Array(middle * COLUMNS) : null; let solids = 0;
+  const s = stride(rest), shown = job.preview ? new Uint8Array(SECOND * s) : null; let shownAt = 0;
   let first = 0, cellsDone = 0;
   while (first < cells) {
     let end = first + 1;
@@ -204,20 +208,21 @@ async function spatialArchive(job) {
     for (let i = first; i < end; i++) {
       const a = (cuts[i] - cuts[first]) * width, count = cuts[i + 1] - cuts[i];
       const cellRows = rows.slice(a, a + count * width);
-      results.push(pool.run({op: 'cell', rows: cellRows, count, rest, width, solid: solid ? COLUMNS : 0, parts: [part(0, i), part(1, i), part(2, i)]}, [cellRows.buffer])
+      results.push(pool.run({op: 'cell', rows: cellRows, count, rest, width, solid: solid ? COLUMNS : 0, keep: !!shown, parts: [part(0, i), part(1, i), part(2, i)]}, [cellRows.buffer])
         .then(r => { report('Packing cells', ++cellsDone / cells); return r; }));
     }
     for (let i = first; i < end; i++) {
       const r = await results[i - first];
       stop();
       if (solid) { solid.set(r.solid, solids); solids += r.solid.length; }
+      if (shown) { shown.set(r.shown, shownAt); shownAt += r.shown.length; }
       boxes[i] = r.box; coarse[i] = r.coarse; kept[0][i] = r.pages[0]; kept[1][i] = r.pages[1];
       fineSizes[i] = r.fine.length; await temp.write(r.fine);
     }
     first = end;
   }
   const [field, made] = await collision(job, solid, middle, COLUMNS);
-  const s = stride(rest), all = new Uint8Array(BASE * s);
+  const all = new Uint8Array(BASE * s);
   let at = 0; for (const c of coarse) { all.set(c, at); at += c.length; }
   if (at !== all.length) throw new InputError('Coarse level count');
   const head = await deflate(all, BASE, s);
@@ -225,5 +230,5 @@ async function spatialArchive(job) {
   const sizes = [head.length, ...kept[0].map(b => b.length), ...kept[1].map(b => b.length), ...fineSizes];
   const json = start('spatial-gs-1', n, rest, center, radius) + field + `"sizes":[${sizes}],"counts":[${counts}],"cells":${cells},"boxes":[${boxes.join(',')}],"space":"PLY","codec":"zlib-planes"}`;
   await save(sink, json, [head, ...kept[0], ...kept[1]], temp, report, stop);
-  return {levels: totals, cells, collider: made};
+  return {levels: totals, cells, collider: made, preview: shown && {rec: shown, count: SECOND, stride: s, center, radius}};
 }

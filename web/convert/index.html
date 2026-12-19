@@ -52,6 +52,11 @@
   #result dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 20px; margin: 12px 0 0; }
   #result dt { color: var(--grey); }
   #result dd { margin: 0; }
+  #view { margin-top: 16px; color: var(--grey); font-size: 13px; }
+  #view canvas { display: block; width: 100%; aspect-ratio: 16 / 10; border-radius: 12px; background: #0d0d0f; cursor: grab; touch-action: none; }
+  #view canvas:active { cursor: grabbing; }
+  #view p { margin: 8px 0 0; }
+  button.small { min-height: 28px; padding: 0 14px; font-size: 11px; margin-left: 6px; vertical-align: middle; }
   a { color: var(--teal-bright); }
   footer { color: var(--grey); font-size: 12px; margin-top: 28px; }
   @media (max-width: 480px) {
@@ -59,7 +64,7 @@
     h1 { font-size: 27px; margin: 0 -20px; padding: 24px 20px 6px; }
     p.lead { margin: -1px -20px 20px; padding: 0 20px 20px; }
     .row span { display: none; }
-    button { flex: 1; }
+    .row button { flex: 1; }
     label.scale + input { flex: 1 0 60%; }
   }
 </style>
