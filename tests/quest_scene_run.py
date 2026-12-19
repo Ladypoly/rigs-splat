@@ -7,7 +7,7 @@ import numpy as np
 root=Path(__file__).resolve().parents[1];package='com.sidequest.rigs'
 media='/sdcard/Android/media/'+package+'/RIGS/props/';data='/sdcard/Android/data/'+package+'/files/abFlowChurch.csv'
 objects={'lioness.rigs':'outputs/Motion/scans/lioness.rigs','sh3.rigs':'outputs/Formats/sh3.rigs','ring-sh3.rigs':'outputs/Formats/ring-sh3.rigs'}
-def main(serial,apk,out,order):
+def main(serial,apk,out,order,key='props'):
     base=['adb','-s',serial]
     def adb(*a,timeout=60):return sp.check_output(base+list(a),text=True,errors='replace',timeout=timeout).strip()
     def alive():return sp.run(base+['shell','pidof',package],capture_output=True).stdout.strip()
@@ -30,7 +30,7 @@ def main(serial,apk,out,order):
         with log.open('wb') as f:
             proc=sp.Popen(base+['logcat','-T','1','-v','threadtime','-s','Unity:V','VrApi:I','AndroidRuntime:E','Vulkan_Utils:W','Adreno-GSL:W'],stdout=f,stderr=sp.STDOUT)
             try:
-                adb('shell','am','start','-n',package+'/com.unity3d.player.UnityPlayerGameActivity','--es','hausTest','abFlowChurch','--es','timingOnly','yes','--es','props',str(props))
+                adb('shell','am','start','-n',package+'/com.unity3d.player.UnityPlayerGameActivity','--es','hausTest','abFlowChurch','--es','timingOnly','yes','--es',key,str(props))
                 start=time.time()
                 while 'Quest comparison complete' not in (text:=log.read_text(errors='replace')):
                     time.sleep(1)
@@ -52,7 +52,8 @@ def results(out):
             world=round(np.mean([int(r['selected']) for r in a])),all=round(total.mean()),most=int(total.max()),gpu=round(np.mean(gpu),2) if gpu else None,both=round(np.mean(cpu),2) if cpu else None))
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--serial');p.add_argument('--resting',action='store_true');p.add_argument('--results',action='store_true')
-    p.add_argument('--apk',type=Path,default=root/'outputs/Scene/RIGS-scene.apk');p.add_argument('--out',type=Path,default=root/'outputs/Scene/quest');p.add_argument('--order',default='0,12,12,0');o=p.parse_args()
+    p.add_argument('--apk',type=Path,default=root/'outputs/Scene/RIGS-scene.apk');p.add_argument('--out',type=Path,default=root/'outputs/Scene/quest');p.add_argument('--order',default='0,12,12,0')
+    p.add_argument('--heads',action='store_true',help='the numbers in --order are lioness heads in a ring around the start');o=p.parse_args()
     if o.serial:
-        assert o.resting,'Run only with the headset awake and off-head';main(o.serial,o.apk.resolve(strict=True),o.out,[int(x) for x in o.order.split(',')])
+        assert o.resting,'Run only with the headset awake and off-head';main(o.serial,o.apk.resolve(strict=True),o.out,[int(x) for x in o.order.split(',')],'heads' if o.heads else 'props')
     results(o.out)

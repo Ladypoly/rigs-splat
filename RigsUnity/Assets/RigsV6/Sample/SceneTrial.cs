@@ -5,6 +5,7 @@ namespace RigsV6
 {
     // Test launch only. "--es props 12" puts that many objects into the Church route, the same ones as Checks.SceneSpeed.
     // They come from the folder "props" beside the scans. "--es budget 50000" sets the shared budget.
+    // "--es heads 4" puts that many lioness heads in a ring around the start of the route instead, facing inwards.
     internal sealed class SceneTrial : MonoBehaviour
     {
         static readonly string[] Files={"lioness.rigs","sh3.rigs","ring-sh3.rigs"};
@@ -15,7 +16,8 @@ namespace RigsV6
         Matrix4x4 world=Matrix4x4.identity;
         bool started;
         internal static void Attach(RigsTestHarness harness,MotionTrial trial){
-            if(!int.TryParse(HausCompare.Mode("props"),out int count)||count<1)return;
+            bool ring=int.TryParse(HausCompare.Mode("heads"),out int count)&&count>0;
+            if(!ring&&(!int.TryParse(HausCompare.Mode("props"),out count)||count<1))return;
             if(int.TryParse(HausCompare.Mode("budget"),out int budget))RigsScene.Budget=budget;
             var t=harness.gameObject.AddComponent<SceneTrial>();
             t.harness=harness;t.trial=trial;trial.Hold=true;
@@ -26,13 +28,19 @@ namespace RigsV6
             var flat=Quaternion.Euler(0,turn.eulerAngles.y,0);
             for(int i=0;i<count;i++){
                 float ahead=1.2f+.45f*(i%12),side=(i%2==0?-1:1)*(.5f+.16f*(i%12));
-                t.places.Add(Matrix4x4.TRS(eye+flat*new Vector3(side,-.25f+.1f*(i%4),ahead),Quaternion.Euler(0,40*i,0),Vector3.one*.06f));
+                if(ring){
+                    // 1.6 m away, a little below the eyes, about 1.2 m across.
+                    float angle=360f*i/count+45;
+                    var away=Quaternion.Euler(0,angle,0);
+                    t.places.Add(Matrix4x4.TRS(eye+flat*(away*new Vector3(0,-.1f,1.6f)),flat*Quaternion.Euler(0,angle+180,0),Vector3.one*.1f));
+                }
+                else t.places.Add(Matrix4x4.TRS(eye+flat*new Vector3(side,-.25f+.1f*(i%4),ahead),Quaternion.Euler(0,40*i,0),Vector3.one*.06f));
                 var p=new GameObject("Prop "+i).AddComponent<RigsPlayer>();
                 int k=i;
                 p.PoseOverride=(gpu,left,right,width,normal)=>t.world*RigsGpu.Model(gpu.clip,t.places[k]);
                 p.Failed+=e=>Debug.Log("RIGS prop failed "+e);
                 t.props.Add(p);
-                p.Load(Path.Combine(SceneLibrary.Folder,"props",Files[i%3]));
+                p.Load(Path.Combine(SceneLibrary.Folder,"props",Files[ring?0:i%3]));
             }
         }
         Matrix4x4 World(RigsGpu gpu,Matrix4x4 left,Matrix4x4 right,int width,Matrix4x4 normal){
